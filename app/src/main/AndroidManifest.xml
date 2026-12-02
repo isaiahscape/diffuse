@@ -64,7 +64,7 @@
 
         <provider
             android:name="com.depthware.lwp.diffuse.provider.SettingsSliceProvider"
-            android:authorities="com.depthware.lwp.diffuse.provider"
+            android:authorities="${sliceAuthority}"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -144,6 +144,15 @@
                 android:name="android.service.wallpaper"
                 android:resource="@xml/wallpaper" />
         </service>
+
+        <service
+            android:name="com.depthware.lwp.diffuse.service.FlickWallpaperService"
+            android:exported="true" />
+
+        <service
+            android:name="com.depthware.lwp.diffuse.service.FlickWallpaperRenderService"
+            android:exported="false"
+            android:process=":flick_wallpaper" />
 
         <service
             android:name="com.depthware.lwp.diffuse.service.NotificationPeekService"

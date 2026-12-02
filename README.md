@@ -38,6 +38,23 @@
    - `NotificationPeekService.REQUIRE_NON_CLEARABLE` is exposed as a boolean flag (`false` by default) so modern dismissible media notifications with `Notification.EXTRA_MEDIA_SESSION` are recognized automatically.
 
 
+## Flick Integration
+
+Diffuse can also feed its rendered frames to Flick's Now Playing screen without screen capture or changing the home wallpaper:
+
+- `FlickWallpaperService` is an exported, versioned `Messenger` endpoint. It accepts connections only from Flick's UID and hands the caller's `Surface` to a private renderer.
+- The renderer runs the existing `DiffusePlayer` in the separate `:flick_wallpaper` process and renders into that `Surface` at up to 30 fps.
+- Playback, album artwork, and visual settings are forwarded from the main Diffuse process, so the output follows the same media session as the wallpaper.
+- The normal `LiveWallpaperService` path is unchanged. Flick keeps its own opaque window and uses this only for its in-app Fluid background.
+
+This feature is opt-in from the client side. Diffuse does not start rendering until an authorized client binds. To build a copy that can be installed beside the Play Store app for testing:
+
+```bash
+./gradlew :app:assembleDebug -PflickCompanion=true
+```
+
+The side-by-side APK uses its own application ID, provider authorities, and build directory (`app/build/flick-companion/`). It keeps the **Diffuse** app name and does not replace or migrate the installed app's data.
+
 ## Building & CI Workflow
 
 Set `ANDROID_HOME` (or `sdk.dir` in `local.properties`) to an Android SDK installation with **Android SDK Platform 35** (`compileSdk = 35`) and **JDK 21**, then open `diffuse-kotlin/` in Android Studio or run:

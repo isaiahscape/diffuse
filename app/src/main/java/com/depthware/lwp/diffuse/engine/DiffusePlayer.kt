@@ -43,6 +43,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
     private lateinit var fboB: FrameBuffer
     private lateinit var fboC: FrameBuffer
     private var screenFbo: FrameBuffer? = null
+    private var showAlbumImmediately = false
 
     private lateinit var blurShader: ShaderProgram
     private lateinit var noiseShader: ShaderProgram
@@ -325,6 +326,8 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
             fadeShader.bind()
             fadeShader.setUniformi("u_targetTexture", 1)
+            fadeShader.setUniformf("u_lerp", if (showAlbumImmediately) 1.0f else 0.0f)
+            showAlbumImmediately = false
             batch.begin()
             batch.shader = fadeShader
             batch.draw(fboC.colorBufferTexture, 0.0f, 0.0f, widthF, heightF, 0.0f, 0.0f, 1.0f, 1.0f)
@@ -470,7 +473,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
         }
     }
 
-    fun setAlbumToBlur(texture: Texture) {
+    fun setAlbumToBlur(texture: Texture, immediate: Boolean = false) {
         val tempA = FrameBuffer(Pixmap.Format.RGB888, ALBUM_FBO_SIZE, ALBUM_FBO_SIZE, false).apply {
             colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
@@ -536,6 +539,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
         }
         tempA.dispose()
         tempB.dispose()
+        showAlbumImmediately = immediate
     }
 
     fun setAudioStrength(strength: Float) {
