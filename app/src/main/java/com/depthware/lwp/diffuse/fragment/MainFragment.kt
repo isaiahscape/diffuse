@@ -9,7 +9,9 @@ import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CompoundButton
 import android.widget.Toast
+import androidx.lifecycle.MutableLiveData
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
@@ -523,6 +525,47 @@ class MainFragment : Fragment() {
             vm.setLyricsProviderFromRadioId(checkedId)
         }
 
+        // Wallpaper lyrics
+        vm.wallpaperLyricsEnabled.observe(viewLifecycleOwner) { enabled ->
+            val v = enabled == true
+            if (card.cbWallpaperLyrics.isChecked != v) card.cbWallpaperLyrics.isChecked = v
+            card.layoutWallpaperLyrics.visibility = if (v) View.VISIBLE else View.GONE
+            card.lineWallpaperLyrics.root.visibility = if (v) View.VISIBLE else View.GONE
+        }
+        card.cbWallpaperLyrics.setOnCheckedChangeListener { _, isChecked ->
+            if (vm.wallpaperLyricsEnabled.value != isChecked) vm.wallpaperLyricsEnabled.value = isChecked
+        }
+
+        bindSnappedSlider(card.sliderWallpaperLyricsSize, vm.wallpaperLyricsSize, 1f)
+        bindSnappedSlider(card.sliderWallpaperLyricsPosition, vm.wallpaperLyricsPosition, 0.05f)
+        bindSnappedSlider(card.sliderWallpaperLyricsOpacity, vm.wallpaperLyricsOpacity, 0.05f)
+
+        vm.wallpaperLyricsContextLines.observe(viewLifecycleOwner) {
+            val desiredId = vm.getWallpaperLyricsLinesRadioId()
+            if (card.rgWallpaperLyricsLines.checkedRadioButtonId != desiredId) {
+                card.rgWallpaperLyricsLines.check(desiredId)
+            }
+        }
+        card.rgWallpaperLyricsLines.setOnCheckedChangeListener { _, checkedId ->
+            vm.setWallpaperLyricsLinesFromRadioId(checkedId)
+        }
+
+        vm.wallpaperLyricsAlignment.observe(viewLifecycleOwner) {
+            val desiredId = vm.getWallpaperLyricsAlignmentRadioId()
+            if (card.rgWallpaperLyricsAlignment.checkedRadioButtonId != desiredId) {
+                card.rgWallpaperLyricsAlignment.check(desiredId)
+            }
+        }
+        card.rgWallpaperLyricsAlignment.setOnCheckedChangeListener { _, checkedId ->
+            vm.setWallpaperLyricsAlignmentFromRadioId(checkedId)
+        }
+
+        bindCheckBox(card.cbWallpaperLyricsPalette, vm.wallpaperLyricsMatchPalette)
+        bindCheckBox(card.cbWallpaperLyricsWordSweep, vm.wallpaperLyricsWordSweep)
+        bindCheckBox(card.cbWallpaperLyricsShadow, vm.wallpaperLyricsShadow)
+        bindCheckBox(card.cbWallpaperLyricsBold, vm.wallpaperLyricsBold)
+        bindCheckBox(card.cbWallpaperLyricsHidePaused, vm.wallpaperLyricsHideWhenPaused)
+
         vm.hdrIntensity.observe(viewLifecycleOwner) { intensity ->
             if (intensity != null) {
                 val snapped = (Math.round(intensity * 20f) / 20f).coerceIn(
@@ -556,6 +599,29 @@ class MainFragment : Fragment() {
                 vm.enableDebugMode.value = isChecked
             }
         }
+    }
+
+    private fun bindCheckBox(checkBox: CompoundButton, liveData: MutableLiveData<Boolean>) {
+        liveData.observe(viewLifecycleOwner) { value ->
+            val checked = value == true
+            if (checkBox.isChecked != checked) checkBox.isChecked = checked
+        }
+        checkBox.setOnCheckedChangeListener { _, isChecked ->
+            if (liveData.value != isChecked) liveData.value = isChecked
+        }
+    }
+
+    /** Binds a stepped slider, snapping stored values so Slider never sees an off-step value. */
+    private fun bindSnappedSlider(slider: Slider, liveData: MutableLiveData<Float>, step: Float) {
+        liveData.observe(viewLifecycleOwner) { value ->
+            if (value == null) return@observe
+            val snapped = (Math.round((value - slider.valueFrom) / step) * step + slider.valueFrom)
+                .coerceIn(slider.valueFrom, slider.valueTo)
+            if (slider.value != snapped) slider.value = snapped
+        }
+        slider.addOnChangeListener(Slider.OnChangeListener { _, value, fromUser ->
+            if (fromUser && liveData.value != value) liveData.value = value
+        })
     }
 
     private fun bindDebugCard() {

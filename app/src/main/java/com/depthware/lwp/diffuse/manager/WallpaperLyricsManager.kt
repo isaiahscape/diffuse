@@ -1,5 +1,7 @@
 package com.depthware.lwp.diffuse.manager
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import com.depthware.lwp.diffuse.engine.WallpaperLyricsStyle
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import com.depthware.lwp.diffuse.util.DiffuseUtils
@@ -11,6 +13,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Fetches synced lyrics for the playing track and keeps the wallpaper's lyrics overlay
@@ -24,6 +29,7 @@ object WallpaperLyricsManager {
 
     private var lines: List<LyricsLine> = emptyList()
     private var style = WallpaperLyricsStyle()
+    private var paletteColor = Color.WHITE
 
     fun init() {
         val vm = ViewModelManager.viewModel
@@ -40,6 +46,79 @@ object WallpaperLyricsManager {
         vm.playingPositionUpdateTimeMs.observeForever { onPlayback() }
         vm.playingPlaybackSpeed.observeForever { onPlayback() }
         vm.isPlaying.observeForever { onPlayback() }
+
+        vm.playerTexture.observeForever { bitmap ->
+            paletteColor = bitmap?.let { lightPaletteColor(it) } ?: Color.WHITE
+            if (vm.wallpaperLyricsMatchPalette.value == true) updateStyleFromSettings()
+        }
+        listOf(
+            vm.wallpaperLyricsEnabled,
+            vm.wallpaperLyricsSize,
+            vm.wallpaperLyricsPosition,
+            vm.wallpaperLyricsOpacity,
+            vm.wallpaperLyricsContextLines,
+            vm.wallpaperLyricsAlignment,
+            vm.wallpaperLyricsMatchPalette,
+            vm.wallpaperLyricsWordSweep,
+            vm.wallpaperLyricsShadow,
+            vm.wallpaperLyricsBold,
+            vm.wallpaperLyricsHideWhenPaused
+        ).forEach { field -> field.observeForever { updateStyleFromSettings() } }
+    }
+
+    private fun updateStyleFromSettings() {
+        val vm = ViewModelManager.viewModel
+        val newStyle = WallpaperLyricsStyle(
+            enabled = vm.wallpaperLyricsEnabled.value ?: true,
+            textSizeSp = vm.wallpaperLyricsSize.value ?: 24f,
+            color = if (vm.wallpaperLyricsMatchPalette.value == true) paletteColor else Color.WHITE,
+            opacity = vm.wallpaperLyricsOpacity.value ?: 1f,
+            verticalPosition = vm.wallpaperLyricsPosition.value ?: 0.5f,
+            alignment = WallpaperLyricsStyle.Alignment.fromKey(vm.wallpaperLyricsAlignment.value),
+            contextLines = vm.wallpaperLyricsContextLines.value ?: 1,
+            wordSweep = vm.wallpaperLyricsWordSweep.value ?: true,
+            shadow = vm.wallpaperLyricsShadow.value ?: true,
+            bold = vm.wallpaperLyricsBold.value ?: true,
+            hideWhenPaused = vm.wallpaperLyricsHideWhenPaused.value ?: false
+        )
+        if (newStyle != style) setStyle(newStyle)
+    }
+
+    /**
+     * Picks the album art's dominant vivid hue and turns it into a light tint, so text
+     * follows the artwork while staying readable over the blurred wallpaper.
+     */
+    private fun lightPaletteColor(source: Bitmap): Int {
+        if (source.isRecycled || source.width <= 0 || source.height <= 0) return Color.WHITE
+        val sample = try {
+            Bitmap.createScaledBitmap(source, 24, 24, true)
+        } catch (_: Exception) {
+            return Color.WHITE
+        }
+        val pixels = IntArray(sample.width * sample.height)
+        sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
+        if (sample !== source) sample.recycle()
+
+        val hsv = FloatArray(3)
+        var sumX = 0.0
+        var sumY = 0.0
+        var sumSat = 0.0
+        var totalWeight = 0.0
+        for (pixel in pixels) {
+            Color.colorToHSV(pixel, hsv)
+            if (hsv[2] < 0.2f) continue
+            val weight = (hsv[1] * hsv[2]).toDouble().let { it * it }
+            if (weight <= 0.0) continue
+            val angle = Math.toRadians(hsv[0].toDouble())
+            sumX += cos(angle) * weight
+            sumY += sin(angle) * weight
+            sumSat += hsv[1] * weight
+            totalWeight += weight
+        }
+        if (totalWeight < 0.5) return Color.WHITE
+        val hue = ((Math.toDegrees(atan2(sumY, sumX)) + 360.0) % 360.0).toFloat()
+        val saturation = (sumSat / totalWeight).toFloat()
+        return Color.HSVToColor(floatArrayOf(hue, (saturation * 0.5f).coerceIn(0.12f, 0.42f), 1f))
     }
 
     /** Re-sends everything after the GL player (re)starts. */

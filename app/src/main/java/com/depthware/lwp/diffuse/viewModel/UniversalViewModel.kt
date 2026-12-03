@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModel
 import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.manager.MusicPaletteManager
 import com.depthware.lwp.diffuse.manager.SliceNotifier
+import com.depthware.lwp.diffuse.engine.WallpaperLyricsStyle
 import com.depthware.lwp.diffuse.util.DiffuseUtils
 import com.depthware.lwp.diffuse.util.LyricsProvider
 import com.depthware.lwp.diffuse.v2.BuildConfig
@@ -67,6 +68,17 @@ class UniversalViewModel : ViewModel() {
     val liveBeatsStrength = MutableLiveData<Float>()
     val bpmSourceMode = MutableLiveData("auto")
     val lyricsProvider = MutableLiveData(LyricsProvider.DEFAULT.key)
+    val wallpaperLyricsEnabled = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsSize = MutableLiveData<Float>(24f)
+    val wallpaperLyricsPosition = MutableLiveData<Float>(0.5f)
+    val wallpaperLyricsOpacity = MutableLiveData<Float>(1f)
+    val wallpaperLyricsContextLines = MutableLiveData<Int>(1)
+    val wallpaperLyricsAlignment = MutableLiveData<String>("center")
+    val wallpaperLyricsMatchPalette = MutableLiveData<Boolean>(false)
+    val wallpaperLyricsWordSweep = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsShadow = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsBold = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsHideWhenPaused = MutableLiveData<Boolean>(false)
     val detectedBpm = MutableLiveData(0)
     val detectedBpmLabel = MutableLiveData("")
     val enableDebugMode = MutableLiveData<Boolean>()
@@ -197,6 +209,17 @@ class UniversalViewModel : ViewModel() {
             liveBeatsStrength,
             bpmSourceMode,
             lyricsProvider,
+            wallpaperLyricsEnabled,
+            wallpaperLyricsSize,
+            wallpaperLyricsPosition,
+            wallpaperLyricsOpacity,
+            wallpaperLyricsContextLines,
+            wallpaperLyricsAlignment,
+            wallpaperLyricsMatchPalette,
+            wallpaperLyricsWordSweep,
+            wallpaperLyricsShadow,
+            wallpaperLyricsBold,
+            wallpaperLyricsHideWhenPaused,
             enableDebugMode,
             enableWallpaperColorAPI,
             enableGraphicsOverride,
@@ -244,6 +267,17 @@ class UniversalViewModel : ViewModel() {
         val storedBpmSource = p.getString("bpmSourceMode", "auto") ?: "auto"
         bpmSourceMode.value = if (storedBpmSource == "audio" || storedBpmSource == "online" || storedBpmSource == "auto") storedBpmSource else "auto"
         lyricsProvider.value = LyricsProvider.fromKey(p.getString("lyricsProvider", null)).key
+        wallpaperLyricsEnabled.value = p.getBoolean("wallpaperLyricsEnabled", true)
+        wallpaperLyricsSize.value = p.getFloat("wallpaperLyricsSize", 24f).coerceIn(14f, 40f)
+        wallpaperLyricsPosition.value = p.getFloat("wallpaperLyricsPosition", 0.5f).coerceIn(0.1f, 0.9f)
+        wallpaperLyricsOpacity.value = p.getFloat("wallpaperLyricsOpacity", 1f).coerceIn(0.2f, 1f)
+        wallpaperLyricsContextLines.value = p.getInt("wallpaperLyricsContextLines", 1).coerceIn(0, 2)
+        wallpaperLyricsAlignment.value = WallpaperLyricsStyle.Alignment.fromKey(p.getString("wallpaperLyricsAlignment", "center")).key
+        wallpaperLyricsMatchPalette.value = p.getBoolean("wallpaperLyricsMatchPalette", false)
+        wallpaperLyricsWordSweep.value = p.getBoolean("wallpaperLyricsWordSweep", true)
+        wallpaperLyricsShadow.value = p.getBoolean("wallpaperLyricsShadow", true)
+        wallpaperLyricsBold.value = p.getBoolean("wallpaperLyricsBold", true)
+        wallpaperLyricsHideWhenPaused.value = p.getBoolean("wallpaperLyricsHideWhenPaused", false)
         enableDebugMode.value = p.getBoolean("enableDebugMode", false)
         enableGraphicsOverride.value = p.getBoolean("enableGraphicsOverride", true)
         enableFluidOverride.value = p.getBoolean("enableFluidOverride", true)
@@ -293,6 +327,17 @@ class UniversalViewModel : ViewModel() {
             putFloat("liveBeatsStrength", DiffuseUtils.getValueOrDefault(liveBeatsStrength, 0.5f))
             putString("bpmSourceMode", DiffuseUtils.getValueOrDefault(bpmSourceMode, "auto"))
             putString("lyricsProvider", DiffuseUtils.getValueOrDefault(lyricsProvider, LyricsProvider.DEFAULT.key))
+            putBoolean("wallpaperLyricsEnabled", DiffuseUtils.getValueOrDefault(wallpaperLyricsEnabled, true))
+            putFloat("wallpaperLyricsSize", DiffuseUtils.getValueOrDefault(wallpaperLyricsSize, 24f))
+            putFloat("wallpaperLyricsPosition", DiffuseUtils.getValueOrDefault(wallpaperLyricsPosition, 0.5f))
+            putFloat("wallpaperLyricsOpacity", DiffuseUtils.getValueOrDefault(wallpaperLyricsOpacity, 1f))
+            putInt("wallpaperLyricsContextLines", DiffuseUtils.getValueOrDefault(wallpaperLyricsContextLines, 1))
+            putString("wallpaperLyricsAlignment", DiffuseUtils.getValueOrDefault(wallpaperLyricsAlignment, "center"))
+            putBoolean("wallpaperLyricsMatchPalette", DiffuseUtils.getValueOrDefault(wallpaperLyricsMatchPalette, false))
+            putBoolean("wallpaperLyricsWordSweep", DiffuseUtils.getValueOrDefault(wallpaperLyricsWordSweep, true))
+            putBoolean("wallpaperLyricsShadow", DiffuseUtils.getValueOrDefault(wallpaperLyricsShadow, true))
+            putBoolean("wallpaperLyricsBold", DiffuseUtils.getValueOrDefault(wallpaperLyricsBold, true))
+            putBoolean("wallpaperLyricsHideWhenPaused", DiffuseUtils.getValueOrDefault(wallpaperLyricsHideWhenPaused, false))
             putBoolean("enableDebugMode", DiffuseUtils.getValueOrDefault(enableDebugMode, false))
             putBoolean("enableGraphicsOverride", DiffuseUtils.getValueOrDefault(enableGraphicsOverride, true))
             putBoolean("enableFluidOverride", DiffuseUtils.getValueOrDefault(enableFluidOverride, true))
@@ -386,6 +431,35 @@ class UniversalViewModel : ViewModel() {
             R.id.lyrics_provider_netease -> LyricsProvider.NETEASE
             R.id.lyrics_provider_qqmusic -> LyricsProvider.QQMUSIC
             else -> LyricsProvider.LRCLIB
+        }.key
+    }
+
+    fun getWallpaperLyricsLinesRadioId(): Int = when (wallpaperLyricsContextLines.value) {
+        0 -> R.id.wallpaper_lyrics_lines_1
+        2 -> R.id.wallpaper_lyrics_lines_5
+        else -> R.id.wallpaper_lyrics_lines_3
+    }
+
+    fun setWallpaperLyricsLinesFromRadioId(id: Int) {
+        wallpaperLyricsContextLines.value = when (id) {
+            R.id.wallpaper_lyrics_lines_1 -> 0
+            R.id.wallpaper_lyrics_lines_5 -> 2
+            else -> 1
+        }
+    }
+
+    fun getWallpaperLyricsAlignmentRadioId(): Int =
+        when (WallpaperLyricsStyle.Alignment.fromKey(wallpaperLyricsAlignment.value)) {
+            WallpaperLyricsStyle.Alignment.LEFT -> R.id.wallpaper_lyrics_align_left
+            WallpaperLyricsStyle.Alignment.RIGHT -> R.id.wallpaper_lyrics_align_right
+            WallpaperLyricsStyle.Alignment.CENTER -> R.id.wallpaper_lyrics_align_center
+        }
+
+    fun setWallpaperLyricsAlignmentFromRadioId(id: Int) {
+        wallpaperLyricsAlignment.value = when (id) {
+            R.id.wallpaper_lyrics_align_left -> WallpaperLyricsStyle.Alignment.LEFT
+            R.id.wallpaper_lyrics_align_right -> WallpaperLyricsStyle.Alignment.RIGHT
+            else -> WallpaperLyricsStyle.Alignment.CENTER
         }.key
     }
 }
