@@ -491,6 +491,15 @@
             android:orientation="horizontal">
 
             <RadioButton
+                android:id="@+id/lyrics_provider_lyricsplus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="0dp"
+                android:paddingEnd="12dp"
+                android:text="Lyrics+"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+            <RadioButton
                 android:id="@+id/lyrics_provider_lrclib"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

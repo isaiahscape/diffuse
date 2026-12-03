@@ -150,6 +150,56 @@ class LyricsParserTest {
     }
 
     @Test
+    fun parsesLyricsPlusSyllablesAndBackgroundVocals() {
+        val raw = """
+            {"type":"Word","lyrics":[
+              {"time":31498,"duration":1031,"text":"long enough","syllabus":[
+                {"time":31498,"duration":341,"text":"long "},
+                {"time":31839,"duration":157,"text":"e"},
+                {"time":31996,"duration":533,"text":"nough"}],
+               "element":{"key":"L2","singer":"v1"}},
+              {"time":141228,"duration":2581,"text":"you know (Back to)","syllabus":[
+                {"time":141228,"duration":217,"text":"you "},
+                {"time":141445,"duration":816,"text":"know "},
+                {"time":141720,"duration":434,"text":"(Back ","isBackground":true},
+                {"time":142154,"duration":1655,"text":"to)","isBackground":true}],
+               "element":{"key":"L27","singer":"v2"}},
+              {"time":150000,"duration":2000,"text":"Line only","element":{}}
+            ]}
+        """.trimIndent()
+
+        val result = LyricsParser.parseLyricsPlus(raw)
+        assertEquals(3, result.lyrics.size)
+
+        val first = result.lyrics[0]
+        assertEquals(31_498L, first.timestamp)
+        assertEquals("long enough", first.text)
+        assertEquals("v1", first.agent)
+        assertEquals(3, first.words.size)
+        assertEquals("long", first.text.substring(first.words[0].startOffset, first.words[0].endOffset))
+        assertEquals("nough", first.text.substring(first.words[2].startOffset, first.words[2].endOffset))
+        assertEquals(32_529L, first.endTimestamp)
+
+        val second = result.lyrics[1]
+        assertEquals("you know", second.text)
+        assertEquals("Back to", second.background)
+        assertEquals(2, second.backgroundWords.size)
+        assertEquals(141_720L, second.backgroundTimestamp)
+        val bgWord = second.backgroundWords[1]
+        assertEquals("to", second.background!!.substring(bgWord.startOffset, bgWord.endOffset))
+
+        val third = result.lyrics[2]
+        assertEquals("Line only", third.text)
+        assertEquals(0, third.words.size)
+        assertEquals(152_000L, third.endTimestamp)
+    }
+
+    @Test
+    fun lyricsPlusTypeNoneIsEmpty() {
+        assertEquals(0, LyricsParser.parseLyricsPlus("""{"type":"None","lyrics":[]}""").lyrics.size)
+    }
+
+    @Test
     fun cleanLyricsDropsCreditAndHeaderLines() {
         val raw = """
             [00:00.00]Blinding Lights - The Weeknd

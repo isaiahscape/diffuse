@@ -421,6 +421,7 @@ class UniversalViewModel : ViewModel() {
     }
 
     fun getLyricsProviderRadioId(): Int = when (LyricsProvider.fromKey(lyricsProvider.value)) {
+        LyricsProvider.LYRICSPLUS -> R.id.lyrics_provider_lyricsplus
         LyricsProvider.NETEASE -> R.id.lyrics_provider_netease
         LyricsProvider.QQMUSIC -> R.id.lyrics_provider_qqmusic
         LyricsProvider.LRCLIB -> R.id.lyrics_provider_lrclib
@@ -430,7 +431,8 @@ class UniversalViewModel : ViewModel() {
         lyricsProvider.value = when (id) {
             R.id.lyrics_provider_netease -> LyricsProvider.NETEASE
             R.id.lyrics_provider_qqmusic -> LyricsProvider.QQMUSIC
-            else -> LyricsProvider.LRCLIB
+            R.id.lyrics_provider_lrclib -> LyricsProvider.LRCLIB
+            else -> LyricsProvider.LYRICSPLUS
         }.key
     }
 

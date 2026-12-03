@@ -4,6 +4,7 @@ import com.depthware.lwp.diffuse.ui.lyrics.Lyrics
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsWord
 import org.json.JSONArray
+import org.json.JSONObject
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xml.sax.InputSource
@@ -639,6 +640,136 @@ object LyricsParser {
             }
         }
         return if (out.isEmpty()) Lyrics.Empty else Lyrics(out.sortedBy { it.timestamp })
+    }
+
+    /**
+     * Parses a LyricsPlus (KPoe) `/v2/lyrics/get` response. Each line carries a `syllabus` of
+     * `{time, duration, text, isBackground}` in milliseconds; syllable text keeps its trailing
+     * space, and background syllables keep their surrounding parentheses. Lines without a
+     * syllabus (`type: "Line"`) become line-synced entries.
+     */
+    fun parseLyricsPlus(rawJson: String): Lyrics {
+        if (rawJson.isBlank()) return Lyrics.Empty
+        return try {
+            val root = JSONObject(rawJson)
+            if (root.optString("type").equals("None", ignoreCase = true)) return Lyrics.Empty
+            val arr = root.optJSONArray("lyrics") ?: return Lyrics.Empty
+            val out = mutableListOf<LyricsLine>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val lineStart = obj.optLong("time", 0L).coerceAtLeast(0L)
+                val lineEnd = lineStart + obj.optLong("duration", 0L).coerceAtLeast(0L)
+                val agent = obj.optJSONObject("element")?.optString("singer")?.ifBlank { null }
+
+                val syllables = mutableListOf<LyricsPlusSyllable>()
+                val syllabus = obj.optJSONArray("syllabus")
+                for (j in 0 until (syllabus?.length() ?: 0)) {
+                    val s = syllabus?.optJSONObject(j) ?: continue
+                    val text = s.optString("text")
+                    if (text.isEmpty()) continue
+                    val start = s.optLong("time", lineStart).coerceAtLeast(0L)
+                    syllables += LyricsPlusSyllable(
+                        startMs = start,
+                        endMs = (start + s.optLong("duration", 0L)).coerceAtLeast(start),
+                        text = text,
+                        isBg = s.optBoolean("isBackground", false)
+                    )
+                }
+
+                if (syllables.isEmpty()) {
+                    val text = obj.optString("text").trim()
+                    if (text.isNotEmpty()) out.add(LyricsLine(lineStart, agent, text, null, lineEnd))
+                    continue
+                }
+
+                val main = buildSyllableSlice(syllables.filter { !it.isBg }, stripParens = false)
+                val bg = buildSyllableSlice(syllables.filter { it.isBg }, stripParens = true)
+                when {
+                    main != null -> out.add(
+                        LyricsLine(
+                            timestamp = lineStart,
+                            agent = agent,
+                            text = main.text,
+                            background = bg?.text,
+                            endTimestamp = maxOf(lineEnd, main.endMs, bg?.endMs ?: 0L),
+                            words = main.words,
+                            backgroundTimestamp = bg?.startMs ?: lineStart,
+                            backgroundEndTimestamp = bg?.endMs ?: lineEnd,
+                            backgroundWords = bg?.words ?: emptyList()
+                        )
+                    )
+
+                    bg != null && out.isNotEmpty() && out.last().background == null -> {
+                        val prev = out.removeAt(out.lastIndex)
+                        out.add(
+                            prev.copy(
+                                background = bg.text,
+                                endTimestamp = maxOf(prev.endTimestamp, bg.endMs),
+                                backgroundTimestamp = bg.startMs,
+                                backgroundEndTimestamp = bg.endMs,
+                                backgroundWords = bg.words
+                            )
+                        )
+                    }
+
+                    bg != null -> out.add(
+                        LyricsLine(
+                            timestamp = bg.startMs,
+                            agent = "bg",
+                            text = bg.text,
+                            background = null,
+                            endTimestamp = maxOf(lineEnd, bg.endMs),
+                            words = bg.words
+                        )
+                    )
+                }
+            }
+            if (out.isEmpty()) Lyrics.Empty else Lyrics(out.sortedBy { it.timestamp })
+        } catch (_: Exception) {
+            Lyrics.Empty
+        }
+    }
+
+    private data class LyricsPlusSyllable(
+        val startMs: Long,
+        val endMs: Long,
+        val text: String,
+        val isBg: Boolean
+    )
+
+    /** Joins syllables into one line of text, keeping each word range on its glyphs only. */
+    private fun buildSyllableSlice(
+        syllables: List<LyricsPlusSyllable>,
+        stripParens: Boolean
+    ): TokenSliceResult? {
+        if (syllables.isEmpty()) return null
+        val sb = StringBuilder()
+        val rawWords = mutableListOf<LyricsWord>()
+        for ((idx, syl) in syllables.withIndex()) {
+            var chunk = syl.text
+            if (stripParens && idx == 0) chunk = chunk.trimStart().removePrefix("(")
+            if (stripParens && idx == syllables.lastIndex) chunk = chunk.trimEnd().removeSuffix(")")
+            if (chunk.isEmpty()) continue
+            val chunkStart = sb.length
+            sb.append(chunk)
+            if (chunk.isBlank()) continue
+            val leadingWs = chunk.length - chunk.trimStart().length
+            val trailingWs = chunk.length - chunk.trimEnd().length
+            rawWords.add(LyricsWord(syl.startMs, syl.endMs, chunkStart + leadingWs, sb.length - trailingWs))
+        }
+        val (text, shift) = trimWithOffsetShift(sb.toString())
+        if (text.isEmpty()) return null
+        val words = rawWords.mapNotNull { w ->
+            val s = (w.startOffset - shift).coerceIn(0, text.length)
+            val e = (w.endOffset - shift).coerceIn(0, text.length)
+            if (e > s) w.copy(startOffset = s, endOffset = e) else null
+        }
+        return TokenSliceResult(
+            text = text,
+            startMs = syllables.minOf { it.startMs },
+            endMs = syllables.maxOf { it.endMs },
+            words = words
+        )
     }
 
     private fun splitTrailingBackground(lineText: String, words: List<LyricsWord>): LyricsLine? {

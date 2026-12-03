@@ -19,12 +19,13 @@ data class LyricsLookupResult(
 )
 
 enum class LyricsProvider(val key: String, val displayName: String) {
+    LYRICSPLUS("lyricsplus", "Lyrics+"),
     LRCLIB("lrclib", "LRCLIB"),
     NETEASE("netease", "NetEase"),
     QQMUSIC("qqmusic", "QQ Music");
 
     companion object {
-        val DEFAULT = LRCLIB
+        val DEFAULT = LYRICSPLUS
 
         fun fromKey(key: String?): LyricsProvider =
             entries.firstOrNull { it.key == key } ?: DEFAULT
@@ -55,8 +56,20 @@ object LyricsRepository {
     private const val MAX_DURATION_DIFF_MS = 20_000L
     private const val MAX_CANDIDATES = 3
 
-    /** Sources that can return word-by-word timing (NetEase yrc). */
-    private val WORD_TIMED_PROVIDERS = listOf(LyricsProvider.NETEASE)
+    /**
+     * Public LyricsPlus (https://github.com/ibratabian17/LyricsPlus) instances, tried in order.
+     * Same list YouLyPlus ships; binimum's is first because it is the one that reliably answers.
+     */
+    private val LYRICSPLUS_SERVERS = listOf(
+        "https://lyricsplus.binimum.org",
+        "https://lyricsplus.prjktla.my.id",
+        "https://lyricsplus.prjktla.workers.dev"
+    )
+    /** LyricsPlus queries several upstream sources live on a cache miss, so give it longer. */
+    private const val LYRICSPLUS_READ_TIMEOUT_MS = 12_000
+
+    /** Sources that can return word-by-word timing (LyricsPlus syllables, NetEase yrc). */
+    private val WORD_TIMED_PROVIDERS = listOf(LyricsProvider.LYRICSPLUS, LyricsProvider.NETEASE)
 
     private const val MAX_CACHE_ENTRIES = 64
     private val cache: MutableMap<String, LyricsLookupResult> = Collections.synchronizedMap(
@@ -125,12 +138,50 @@ object LyricsRepository {
         durationMs: Long
     ): LyricsLookupResult? {
         val result = when (provider) {
+            LyricsProvider.LYRICSPLUS -> fetchFromLyricsPlus(title, artist, album, durationMs)
             LyricsProvider.LRCLIB -> fetchFromLrcLib(title, artist, album, durationMs)
             LyricsProvider.NETEASE -> fetchFromNetease(title, artist, durationMs)
             LyricsProvider.QQMUSIC -> fetchFromQqMusic(title, artist, durationMs)
         }
         return result?.copy(provider = provider)
     }
+
+    // region LyricsPlus
+
+    private fun fetchFromLyricsPlus(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long
+    ): LyricsLookupResult? {
+        // The API needs both title and artist (or an ISRC, which we don't have).
+        if (artist.isEmpty()) return null
+        val params = buildString {
+            append("title=").append(urlEncode(title))
+            append("&artist=").append(urlEncode(artist))
+            if (album.isNotEmpty()) append("&album=").append(urlEncode(album))
+            if (durationMs > 1000L) {
+                append("&duration=").append(String.format(Locale.ROOT, "%.3f", durationMs / 1000.0))
+            }
+        }
+        for (server in LYRICSPLUS_SERVERS) {
+            val (code, body) = httpGet(
+                "$server/v2/lyrics/get?$params",
+                readTimeoutMs = LYRICSPLUS_READ_TIMEOUT_MS
+            )
+            // A JSON 404 is a real "not found" from a working instance; other mirrors share
+            // the same upstream sources, so don't ask them again. Anything else (502, a
+            // Cloudflare error page, a timeout) means this instance is down: try the next.
+            if (code == 404 && body?.trimStart()?.startsWith("{") == true) return null
+            if (code !in 200..299 || body.isNullOrBlank()) continue
+            val parsed = LyricsParser.parseLyricsPlus(body)
+            if (parsed.lyrics.isEmpty()) return null
+            return LyricsLookupResult(parsed, isSynced = true, hasWordTiming = parsed.hasWordTiming())
+        }
+        return null
+    }
+
+    // endregion
 
     // region LRCLIB
 
@@ -413,17 +464,29 @@ object LyricsRepository {
         userAgent: String = UA_DEFAULT,
         referer: String? = null
     ): String? {
+        val (code, body) = httpGet(urlStr, userAgent, referer)
+        return if (code in 200..299) body else null
+    }
+
+    /** Returns the HTTP status (-1 on network failure) and the body, error bodies included. */
+    private fun httpGet(
+        urlStr: String,
+        userAgent: String = UA_DEFAULT,
+        referer: String? = null,
+        readTimeoutMs: Int = 7000
+    ): Pair<Int, String?> {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
-                readTimeout = 7000
+                readTimeout = readTimeoutMs
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", userAgent)
                 if (referer != null) setRequestProperty("Referer", referer)
             }
-            if (conn.responseCode !in 200..299) return null
-            conn.inputStream.use { input ->
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(8192)
                 var read: Int
@@ -432,8 +495,9 @@ object LyricsRepository {
                 }
                 out.toString("UTF-8")
             }
+            code to body
         } catch (_: Exception) {
-            null
+            -1 to null
         } finally {
             conn?.disconnect()
         }
