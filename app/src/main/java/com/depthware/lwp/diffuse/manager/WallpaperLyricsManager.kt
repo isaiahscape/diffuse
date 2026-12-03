@@ -67,7 +67,9 @@ object WallpaperLyricsManager {
             vm.wallpaperLyricsMatchPalette,
             vm.wallpaperLyricsWordSweep,
             vm.wallpaperLyricsShadow,
-            vm.wallpaperLyricsBold,
+            vm.wallpaperLyricsWeight,
+            vm.wallpaperLyricsGlow,
+            vm.wallpaperLyricsOffsetMs,
             vm.wallpaperLyricsHideWhenPaused
         ).forEach { field -> field.observeForever { updateStyleFromSettings() } }
     }
@@ -84,7 +86,9 @@ object WallpaperLyricsManager {
             contextLines = vm.wallpaperLyricsContextLines.value ?: 1,
             wordSweep = vm.wallpaperLyricsWordSweep.value ?: true,
             shadow = vm.wallpaperLyricsShadow.value ?: true,
-            bold = vm.wallpaperLyricsBold.value ?: true,
+            weight = WallpaperLyricsStyle.FontWeight.fromKey(vm.wallpaperLyricsWeight.value),
+            glow = vm.wallpaperLyricsGlow.value ?: 0.6f,
+            offsetMs = (vm.wallpaperLyricsOffsetMs.value ?: 0f).toInt(),
             hideWhenPaused = vm.wallpaperLyricsHideWhenPaused.value ?: false
         )
         if (newStyle != style) setStyle(newStyle)

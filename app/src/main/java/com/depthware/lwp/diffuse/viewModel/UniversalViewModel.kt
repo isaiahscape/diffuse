@@ -77,7 +77,9 @@ class UniversalViewModel : ViewModel() {
     val wallpaperLyricsMatchPalette = MutableLiveData<Boolean>(false)
     val wallpaperLyricsWordSweep = MutableLiveData<Boolean>(true)
     val wallpaperLyricsShadow = MutableLiveData<Boolean>(true)
-    val wallpaperLyricsBold = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsWeight = MutableLiveData<String>(WallpaperLyricsStyle.FontWeight.BOLD.key)
+    val wallpaperLyricsGlow = MutableLiveData<Float>(0.6f)
+    val wallpaperLyricsOffsetMs = MutableLiveData<Float>(0f)
     val wallpaperLyricsHideWhenPaused = MutableLiveData<Boolean>(false)
     val detectedBpm = MutableLiveData(0)
     val detectedBpmLabel = MutableLiveData("")
@@ -218,7 +220,9 @@ class UniversalViewModel : ViewModel() {
             wallpaperLyricsMatchPalette,
             wallpaperLyricsWordSweep,
             wallpaperLyricsShadow,
-            wallpaperLyricsBold,
+            wallpaperLyricsWeight,
+            wallpaperLyricsGlow,
+            wallpaperLyricsOffsetMs,
             wallpaperLyricsHideWhenPaused,
             enableDebugMode,
             enableWallpaperColorAPI,
@@ -276,7 +280,11 @@ class UniversalViewModel : ViewModel() {
         wallpaperLyricsMatchPalette.value = p.getBoolean("wallpaperLyricsMatchPalette", false)
         wallpaperLyricsWordSweep.value = p.getBoolean("wallpaperLyricsWordSweep", true)
         wallpaperLyricsShadow.value = p.getBoolean("wallpaperLyricsShadow", true)
-        wallpaperLyricsBold.value = p.getBoolean("wallpaperLyricsBold", true)
+        // Older versions had a Bold on/off toggle.
+        val legacyWeight = if (p.getBoolean("wallpaperLyricsBold", true)) "bold" else "regular"
+        wallpaperLyricsWeight.value = WallpaperLyricsStyle.FontWeight.fromKey(p.getString("wallpaperLyricsWeight", legacyWeight)).key
+        wallpaperLyricsGlow.value = p.getFloat("wallpaperLyricsGlow", 0.6f).coerceIn(0f, 1f)
+        wallpaperLyricsOffsetMs.value = p.getFloat("wallpaperLyricsOffsetMs", 0f).coerceIn(-3000f, 3000f)
         wallpaperLyricsHideWhenPaused.value = p.getBoolean("wallpaperLyricsHideWhenPaused", false)
         enableDebugMode.value = p.getBoolean("enableDebugMode", false)
         enableGraphicsOverride.value = p.getBoolean("enableGraphicsOverride", true)
@@ -336,7 +344,9 @@ class UniversalViewModel : ViewModel() {
             putBoolean("wallpaperLyricsMatchPalette", DiffuseUtils.getValueOrDefault(wallpaperLyricsMatchPalette, false))
             putBoolean("wallpaperLyricsWordSweep", DiffuseUtils.getValueOrDefault(wallpaperLyricsWordSweep, true))
             putBoolean("wallpaperLyricsShadow", DiffuseUtils.getValueOrDefault(wallpaperLyricsShadow, true))
-            putBoolean("wallpaperLyricsBold", DiffuseUtils.getValueOrDefault(wallpaperLyricsBold, true))
+            putString("wallpaperLyricsWeight", DiffuseUtils.getValueOrDefault(wallpaperLyricsWeight, "bold"))
+            putFloat("wallpaperLyricsGlow", DiffuseUtils.getValueOrDefault(wallpaperLyricsGlow, 0.6f))
+            putFloat("wallpaperLyricsOffsetMs", DiffuseUtils.getValueOrDefault(wallpaperLyricsOffsetMs, 0f))
             putBoolean("wallpaperLyricsHideWhenPaused", DiffuseUtils.getValueOrDefault(wallpaperLyricsHideWhenPaused, false))
             putBoolean("enableDebugMode", DiffuseUtils.getValueOrDefault(enableDebugMode, false))
             putBoolean("enableGraphicsOverride", DiffuseUtils.getValueOrDefault(enableGraphicsOverride, true))
@@ -462,6 +472,25 @@ class UniversalViewModel : ViewModel() {
             R.id.wallpaper_lyrics_align_left -> WallpaperLyricsStyle.Alignment.LEFT
             R.id.wallpaper_lyrics_align_right -> WallpaperLyricsStyle.Alignment.RIGHT
             else -> WallpaperLyricsStyle.Alignment.CENTER
+        }.key
+    }
+
+    fun getWallpaperLyricsWeightRadioId(): Int =
+        when (WallpaperLyricsStyle.FontWeight.fromKey(wallpaperLyricsWeight.value)) {
+            WallpaperLyricsStyle.FontWeight.LIGHT -> R.id.wallpaper_lyrics_weight_light
+            WallpaperLyricsStyle.FontWeight.REGULAR -> R.id.wallpaper_lyrics_weight_regular
+            WallpaperLyricsStyle.FontWeight.SEMIBOLD -> R.id.wallpaper_lyrics_weight_semibold
+            WallpaperLyricsStyle.FontWeight.BOLD -> R.id.wallpaper_lyrics_weight_bold
+            WallpaperLyricsStyle.FontWeight.BLACK -> R.id.wallpaper_lyrics_weight_black
+        }
+
+    fun setWallpaperLyricsWeightFromRadioId(id: Int) {
+        wallpaperLyricsWeight.value = when (id) {
+            R.id.wallpaper_lyrics_weight_light -> WallpaperLyricsStyle.FontWeight.LIGHT
+            R.id.wallpaper_lyrics_weight_regular -> WallpaperLyricsStyle.FontWeight.REGULAR
+            R.id.wallpaper_lyrics_weight_semibold -> WallpaperLyricsStyle.FontWeight.SEMIBOLD
+            R.id.wallpaper_lyrics_weight_black -> WallpaperLyricsStyle.FontWeight.BLACK
+            else -> WallpaperLyricsStyle.FontWeight.BOLD
         }.key
     }
 }

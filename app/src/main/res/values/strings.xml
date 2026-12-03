@@ -104,7 +104,15 @@
     <string name="button_wallpaper_lyrics_match_palette">Match Album Colors</string>
     <string name="button_wallpaper_lyrics_word_sweep">Word-by-Word Highlight</string>
     <string name="button_wallpaper_lyrics_shadow">Text Shadow</string>
-    <string name="button_wallpaper_lyrics_bold">Bold Text</string>
+    <string name="label_wallpaper_lyrics_weight">Font Weight</string>
+    <string name="button_wallpaper_lyrics_weight_light">Light</string>
+    <string name="button_wallpaper_lyrics_weight_regular">Regular</string>
+    <string name="button_wallpaper_lyrics_weight_semibold">Semibold</string>
+    <string name="button_wallpaper_lyrics_weight_bold">Bold</string>
+    <string name="button_wallpaper_lyrics_weight_black">Black</string>
+    <string name="label_wallpaper_lyrics_glow">Glow</string>
+    <string name="label_wallpaper_lyrics_offset">Sync Offset</string>
+    <string name="tooltip_wallpaper_lyrics_offset">Move right if lyrics run late, left if they run early</string>
     <string name="button_wallpaper_lyrics_hide_paused">Hide When Paused</string>
     <string name="status_wallpaper_lyrics_no_song">Waiting for a song to play</string>
     <string name="status_wallpaper_lyrics_loading">Looking up lyrics…</string>

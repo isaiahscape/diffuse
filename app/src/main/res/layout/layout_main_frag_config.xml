@@ -730,6 +730,134 @@
                     android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
             </RadioGroup>
 
+            <com.google.android.material.textview.MaterialTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="@string/label_wallpaper_lyrics_weight"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+                android:textColor="@color/colorOnSurface" />
+
+            <RadioGroup
+                android:id="@+id/rg_wallpaper_lyrics_weight"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/wallpaper_lyrics_weight_light"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/button_wallpaper_lyrics_weight_light"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+                <RadioButton
+                    android:id="@+id/wallpaper_lyrics_weight_regular"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/button_wallpaper_lyrics_weight_regular"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+                <RadioButton
+                    android:id="@+id/wallpaper_lyrics_weight_semibold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/button_wallpaper_lyrics_weight_semibold"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+                <RadioButton
+                    android:id="@+id/wallpaper_lyrics_weight_bold"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/button_wallpaper_lyrics_weight_bold"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+                <RadioButton
+                    android:id="@+id/wallpaper_lyrics_weight_black"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="0dp"
+                    android:text="@string/button_wallpaper_lyrics_weight_black"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+            </RadioGroup>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:animateLayoutChanges="true"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/label_wallpaper_lyrics_glow"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+                    android:textColor="@color/colorOnSurface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_wallpaper_lyrics_glow"
+                    style="@style/Widget.Material3.Slider"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:stepSize="0.05"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    app:labelBehavior="floating" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <androidx.appcompat.widget.LinearLayoutCompat
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:animateLayoutChanges="true"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <com.google.android.material.textview.MaterialTextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/label_wallpaper_lyrics_offset"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+                    android:textColor="@color/colorOnSurface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_wallpaper_lyrics_offset"
+                    style="@style/Widget.Material3.Slider"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:stepSize="50"
+                    android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+                    android:valueFrom="-3000"
+                    android:valueTo="3000"
+                    app:labelBehavior="floating" />
+            </androidx.appcompat.widget.LinearLayoutCompat>
+
+            <com.google.android.material.textview.MaterialTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/tooltip_wallpaper_lyrics_offset"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Caption"
+                android:textColor="@color/colorOnSurface" />
+
             <com.google.android.material.checkbox.MaterialCheckBox
                 android:id="@+id/cb_wallpaper_lyrics_palette"
                 android:layout_width="wrap_content"
@@ -752,14 +880,6 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
                 android:text="@string/button_wallpaper_lyrics_shadow"
-                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
-
-            <com.google.android.material.checkbox.MaterialCheckBox
-                android:id="@+id/cb_wallpaper_lyrics_bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/product_sans_bold"
-                android:text="@string/button_wallpaper_lyrics_bold"
                 android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
 
             <com.google.android.material.checkbox.MaterialCheckBox

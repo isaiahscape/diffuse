@@ -568,8 +568,24 @@ class MainFragment : Fragment() {
         bindCheckBox(card.cbWallpaperLyricsPalette, vm.wallpaperLyricsMatchPalette)
         bindCheckBox(card.cbWallpaperLyricsWordSweep, vm.wallpaperLyricsWordSweep)
         bindCheckBox(card.cbWallpaperLyricsShadow, vm.wallpaperLyricsShadow)
-        bindCheckBox(card.cbWallpaperLyricsBold, vm.wallpaperLyricsBold)
         bindCheckBox(card.cbWallpaperLyricsHidePaused, vm.wallpaperLyricsHideWhenPaused)
+
+        vm.wallpaperLyricsWeight.observe(viewLifecycleOwner) {
+            val desiredId = vm.getWallpaperLyricsWeightRadioId()
+            if (card.rgWallpaperLyricsWeight.checkedRadioButtonId != desiredId) {
+                card.rgWallpaperLyricsWeight.check(desiredId)
+            }
+        }
+        card.rgWallpaperLyricsWeight.setOnCheckedChangeListener { _, checkedId ->
+            vm.setWallpaperLyricsWeightFromRadioId(checkedId)
+        }
+
+        card.sliderWallpaperLyricsGlow.setLabelFormatter { value -> "${Math.round(value * 100f)}%" }
+        bindSnappedSlider(card.sliderWallpaperLyricsGlow, vm.wallpaperLyricsGlow, 0.05f)
+        card.sliderWallpaperLyricsOffset.setLabelFormatter { value ->
+            String.format(java.util.Locale.US, "%+.2f s", value / 1000f)
+        }
+        bindSnappedSlider(card.sliderWallpaperLyricsOffset, vm.wallpaperLyricsOffsetMs, 50f)
 
         vm.hdrIntensity.observe(viewLifecycleOwner) { intensity ->
             if (intensity != null) {

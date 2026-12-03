@@ -1,5 +1,6 @@
 package com.depthware.lwp.diffuse.util
 
+import com.depthware.lwp.diffuse.ui.lyrics.LyricsWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -211,5 +212,67 @@ class LyricsParserTest {
 
         val cleaned = LyricsRepository.cleanLyrics(LyricsParser.parseLrc(raw), "Blinding Lights")
         assertEquals(listOf("Yeah", "I've been tryna call"), cleaned.lyrics.map { it.text })
+    }
+
+    @Test
+    fun cleanLyricsDropsSpeakerLabelsAndFromTitleHeaders() {
+        val raw = """
+            [00:00.00]We Don't Talk About Bruno (From "Encanto")
+            [00:05.00]Pepa/Félix/Dolores：
+            [00:06.00]We don't talk about Bruno, no, no, no
+            [00:09.00]All:
+            [00:10.00]Bruno
+        """.trimIndent()
+
+        val cleaned = LyricsRepository.cleanLyrics(LyricsParser.parseLrc(raw), "We Don't Talk About Bruno")
+        assertEquals(listOf("We don't talk about Bruno, no, no, no", "Bruno"), cleaned.lyrics.map { it.text })
+    }
+
+    @Test
+    fun splitsSeveralTrailingParenthesesIntoOneBackgroundRow() {
+        val text = "Back (it was our wedding day) (we were getting ready)"
+        val words = mutableListOf<LyricsWord>()
+        var from = 0
+        var t = 0L
+        for (token in text.split(' ')) {
+            val start = text.indexOf(token, from)
+            words += LyricsWord(t, t + 100, start, start + token.length)
+            from = start + token.length
+            t += 100
+        }
+
+        val line = LyricsParser.splitTrailingBackground(text, words)!!
+        assertEquals("Back", line.text)
+        assertEquals("It was our wedding day we were getting ready", line.background)
+        val bg = line.background!!
+        assertEquals(
+            listOf("it", "was", "our", "wedding", "day", "we", "were", "getting", "ready"),
+            line.backgroundWords.map { bg.substring(it.startOffset, it.endOffset).lowercase() }
+        )
+    }
+
+    @Test
+    fun lyricsPlusDropsCreditAgentsClearsGroupsAndSplitsInlineBackground() {
+        val json = """
+            {"type":"Word","metadata":{"agents":{
+              "v1":{"alias":"v1","name":"混音工程","type":"person"},
+              "v2":{"alias":"v2","name":"Singer","type":"person"},
+              "v1000":{"alias":"v1000","name":"All","type":"group"}}},
+             "lyrics":[
+              {"time":0,"duration":1000,"text":"杨大纬","element":{"singer":"v1"},
+               "syllabus":[{"time":0,"duration":1000,"text":"杨大纬"}]},
+              {"time":5000,"duration":2000,"text":"Hello there (hello)","element":{"singer":"v2"},
+               "syllabus":[{"time":5000,"duration":500,"text":"Hello "},{"time":5500,"duration":500,"text":"there "},
+                           {"time":6000,"duration":1000,"text":"(hello)"}]},
+              {"time":8000,"duration":1000,"text":"Everyone","element":{"singer":"v1000"},
+               "syllabus":[{"time":8000,"duration":1000,"text":"Everyone"}]}
+             ]}
+        """.trimIndent()
+
+        val cleaned = LyricsRepository.cleanLyricsPlus(LyricsParser.parseLyricsPlus(json), json, "Some Song")
+        assertEquals(listOf("Hello there", "Everyone"), cleaned.lyrics.map { it.text })
+        assertEquals("Hello", cleaned.lyrics[0].background)
+        assertEquals("v2", cleaned.lyrics[0].agent)
+        assertEquals(null, cleaned.lyrics[1].agent)
     }
 }

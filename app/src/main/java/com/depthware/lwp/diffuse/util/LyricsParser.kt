@@ -685,8 +685,8 @@ object LyricsParser {
                 val main = buildSyllableSlice(syllables.filter { !it.isBg }, stripParens = false)
                 val bg = buildSyllableSlice(syllables.filter { it.isBg }, stripParens = true)
                 when {
-                    main != null -> out.add(
-                        LyricsLine(
+                    main != null -> {
+                        val line = LyricsLine(
                             timestamp = lineStart,
                             agent = agent,
                             text = main.text,
@@ -697,7 +697,21 @@ object LyricsParser {
                             backgroundEndTimestamp = bg?.endMs ?: lineEnd,
                             backgroundWords = bg?.words ?: emptyList()
                         )
-                    )
+                        // Sources without isBackground flags (Deezer, QQ) inline backing vocals
+                        // as a trailing "(…)": show them as the smaller background row instead.
+                        val split = if (bg == null) splitTrailingBackground(main.text, main.words) else null
+                        out.add(
+                            if (split != null) {
+                                split.copy(
+                                    timestamp = line.timestamp,
+                                    agent = agent,
+                                    endTimestamp = maxOf(line.endTimestamp, split.endTimestamp)
+                                )
+                            } else {
+                                line
+                            }
+                        )
+                    }
 
                     bg != null && out.isNotEmpty() && out.last().background == null -> {
                         val prev = out.removeAt(out.lastIndex)
@@ -772,21 +786,52 @@ object LyricsParser {
         )
     }
 
-    private fun splitTrailingBackground(lineText: String, words: List<LyricsWord>): LyricsLine? {
+    /**
+     * Splits trailing backing vocals, one or more "(…)" groups at the end of the line, into the
+     * background row. Several groups ("…back (it was our wedding day) (we were getting ready)")
+     * are joined with a space.
+     */
+    internal fun splitTrailingBackground(lineText: String, words: List<LyricsWord>): LyricsLine? {
         if (!lineText.endsWith(")")) return null
-        val openIdx = lineText.lastIndexOf('(')
+        // Walk back over the run of trailing groups.
+        var openIdx = -1
+        var end = lineText.length
+        while (end > 0 && lineText[end - 1] == ')') {
+            val open = lineText.lastIndexOf('(', end - 1)
+            if (open < 0 || lineText.indexOf(')', open).let { it in open until end - 1 }) break // unbalanced
+            openIdx = open
+            end = open
+            while (end > 0 && lineText[end - 1].isWhitespace()) end--
+        }
         if (openIdx <= 1) return null
         val mainPart = lineText.substring(0, openIdx).trimEnd()
-        val bgRaw = lineText.substring(openIdx + 1, lineText.length - 1).trim()
-        if (mainPart.isEmpty() || bgRaw.isEmpty()) return null
+        if (mainPart.isEmpty()) return null
+
+        // Background text without the parentheses (whitespace collapsed); map every kept
+        // character back so word offsets follow.
+        val bgBuilder = StringBuilder()
+        val map = IntArray(lineText.length + 1) { -1 }
+        for (i in openIdx until lineText.length) {
+            val c = lineText[i]
+            map[i] = bgBuilder.length
+            if (c == '(' || c == ')') continue
+            if (c.isWhitespace()) {
+                if (bgBuilder.isNotEmpty() && bgBuilder.last() != ' ') bgBuilder.append(' ')
+                continue
+            }
+            bgBuilder.append(c)
+        }
+        map[lineText.length] = bgBuilder.length
+        val bgRaw = bgBuilder.toString().trimEnd()
+        if (bgRaw.isEmpty()) return null
 
         val mainWords = words.filter { it.endOffset <= mainPart.length }
-        val bgTrimShift = openIdx + 1 + lineText.substring(openIdx + 1, lineText.length - 1)
-            .indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
         val bgWords = words.mapNotNull { w ->
             if (w.startOffset < openIdx) return@mapNotNull null
-            val s = (w.startOffset - bgTrimShift).coerceIn(0, bgRaw.length)
-            val e = (w.endOffset - bgTrimShift).coerceIn(0, bgRaw.length)
+            val s = map[w.startOffset.coerceIn(0, lineText.length)].coerceIn(0, bgRaw.length)
+            var e = map[w.endOffset.coerceIn(0, lineText.length)].coerceIn(0, bgRaw.length)
+            // Word ranges ending on a ")" stop before it.
+            while (e > s && bgRaw[e - 1] == ' ') e--
             if (e > s) w.copy(startOffset = s, endOffset = e) else null
         }
         val bgFormatted = bgRaw.replaceFirstChar { ch ->

@@ -1,6 +1,7 @@
 package com.depthware.lwp.diffuse.util
 
 import com.depthware.lwp.diffuse.ui.lyrics.Lyrics
+import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -47,6 +48,17 @@ object LyricsRepository {
         RegexOption.IGNORE_CASE
     )
     private val numericEntity = Regex("""&#(\d+);""")
+    /**
+     * LyricsPlus parses QQ Music credit lines ("混音工程：杨大纬") as voice tags, so the role lands
+     * in metadata.agents and the person's name becomes a lyric line. Matches such role names.
+     */
+    private val creditRole = Regex(
+        """(词|曲|编|录音|混音|母带|和声|合声|吉他|贝斯|鼓|弦|键盘|钢琴|制作|监制|策划|统筹|企划|出品|发行|版权|配唱|人声|""" +
+            """lyricist|lyrics by|composer|composed|arranger|arranged|producer|produced|mixed|mixing|mastered|mastering|recorded|recording|engineer)""",
+        RegexOption.IGNORE_CASE
+    )
+    /** "Pepa:", "All:", "Pepa/Félix/Dolores：" — a singer name on a line of its own. */
+    private val speakerLabel = Regex("""^[^:：]{1,40}[:：]$""")
 
     private const val UA_DEFAULT = "DiffuseAndroid/1.3"
     private const val UA_BROWSER =
@@ -67,6 +79,9 @@ object LyricsRepository {
     )
     /** LyricsPlus queries several upstream sources live on a cache miss, so give it longer. */
     private const val LYRICSPLUS_READ_TIMEOUT_MS = 12_000
+    /** Index of the LyricsPlus server that answered last; later lookups start there. */
+    @Volatile
+    private var lyricsPlusServerIndex = 0
 
     /** Sources that can return word-by-word timing (LyricsPlus syllables, NetEase yrc). */
     private val WORD_TIMED_PROVIDERS = listOf(LyricsProvider.LYRICSPLUS, LyricsProvider.NETEASE)
@@ -164,21 +179,91 @@ object LyricsRepository {
                 append("&duration=").append(String.format(Locale.ROOT, "%.3f", durationMs / 1000.0))
             }
         }
-        for (server in LYRICSPLUS_SERVERS) {
+        // Start with the server that answered last time.
+        val startIndex = lyricsPlusServerIndex
+        for (attempt in LYRICSPLUS_SERVERS.indices) {
+            val index = (startIndex + attempt) % LYRICSPLUS_SERVERS.size
             val (code, body) = httpGet(
-                "$server/v2/lyrics/get?$params",
+                "${LYRICSPLUS_SERVERS[index]}/v2/lyrics/get?$params",
                 readTimeoutMs = LYRICSPLUS_READ_TIMEOUT_MS
             )
             // A JSON 404 is a real "not found" from a working instance; other mirrors share
             // the same upstream sources, so don't ask them again. Anything else (502, a
             // Cloudflare error page, a timeout) means this instance is down: try the next.
-            if (code == 404 && body?.trimStart()?.startsWith("{") == true) return null
+            if (code == 404 && body?.trimStart()?.startsWith("{") == true) {
+                lyricsPlusServerIndex = index
+                return null
+            }
             if (code !in 200..299 || body.isNullOrBlank()) continue
-            val parsed = LyricsParser.parseLyricsPlus(body)
+            lyricsPlusServerIndex = index
+            val parsed = cleanLyricsPlus(LyricsParser.parseLyricsPlus(body), body, title)
             if (parsed.lyrics.isEmpty()) return null
             return LyricsLookupResult(parsed, isSynced = true, hasWordTiming = parsed.hasWordTiming())
         }
         return null
+    }
+
+    private class AgentInfo(val name: String, val isGroup: Boolean)
+
+    /**
+     * Drops QQ Music credit lines LyricsPlus misreads as singer tags, speaker labels and title
+     * headers, and clears group agents ("All", Apple's v1000) so they get no duet side.
+     */
+    internal fun cleanLyricsPlus(lyrics: Lyrics, rawJson: String, title: String): Lyrics {
+        if (lyrics.lyrics.isEmpty()) return lyrics
+        val agents = readLyricsPlusAgents(rawJson)
+        val cleaned = cleanLyrics(Lyrics(dropLeadingCreditAgents(lyrics.lyrics, agents)), title)
+        return Lyrics(cleaned.lyrics.map { line ->
+            val agent = line.agent
+            if (agent != null && agents[agent.lowercase(Locale.ROOT)]?.isGroup == true) line.copy(agent = null) else line
+        })
+    }
+
+    /** Maps agent alias ("v1", lowercased) to its name and type from `metadata.agents`. */
+    private fun readLyricsPlusAgents(rawJson: String): Map<String, AgentInfo> {
+        val map = HashMap<String, AgentInfo>()
+        val agents = try {
+            JSONObject(rawJson).optJSONObject("metadata")?.optJSONObject("agents")
+        } catch (_: Exception) {
+            null
+        } ?: return map
+        for (key in agents.keys()) {
+            val obj = agents.optJSONObject(key) ?: continue
+            val alias = obj.optString("alias").ifBlank { key }
+            map[alias.lowercase(Locale.ROOT)] = AgentInfo(
+                name = obj.optString("name"),
+                isGroup = obj.optString("type").equals("group", ignoreCase = true) ||
+                    alias.equals("v1000", ignoreCase = true)
+            )
+        }
+        return map
+    }
+
+    /**
+     * Drops the leading lines that each introduce a new agent whose name is a credit role
+     * (see [creditRole]). Stops at the first line that is real lyrics; a title header without
+     * an agent before or between the credits is left for [cleanLyrics].
+     */
+    private fun dropLeadingCreditAgents(
+        lines: List<LyricsLine>,
+        agents: Map<String, AgentInfo>
+    ): List<LyricsLine> {
+        if (agents.isEmpty()) return lines
+        val seen = HashSet<String>()
+        val drop = HashSet<Int>()
+        for ((i, line) in lines.withIndex()) {
+            val agent = line.agent?.lowercase(Locale.ROOT)
+            if (agent == null) {
+                if (i < 3) continue
+                break
+            }
+            val info = agents[agent]
+            if (agent in seen || info == null || !creditRole.containsMatchIn(info.name)) break
+            seen += agent
+            drop += i
+        }
+        if (drop.isEmpty()) return lines
+        return lines.filterIndexed { i, _ -> i !in drop }
     }
 
     // endregion
@@ -421,25 +506,39 @@ object LyricsRepository {
     // region Cleanup helpers
 
     /**
-     * Drops credit lines ("作词 : …", "Composed by：…") and a leading "Title - Artist"
-     * header line that NetEase and QQ Music prepend to their lyrics.
+     * Drops credit lines ("作词 : …", "Composed by：…"), speaker labels ("Pepa/Félix/Dolores：")
+     * and a leading "Title - Artist" or "Title (From …)" header line that NetEase and QQ Music
+     * prepend to their lyrics.
      */
     internal fun cleanLyrics(lyrics: Lyrics, title: String): Lyrics {
         if (lyrics.lyrics.isEmpty()) return lyrics
         val normTitle = normalizeKey(title)
-        val kept = lyrics.lyrics.filterIndexed { index, line ->
+        val kept = mutableListOf<LyricsLine>()
+        for ((index, line) in lyrics.lyrics.withIndex()) {
             val text = line.text.trim()
-            if (creditLine.containsMatchIn(text)) return@filterIndexed false
-            if (index == 0 && text.contains(" - ") && normTitle.isNotEmpty() &&
-                normalizeKey(text).startsWith(normTitle)
-            ) {
-                return@filterIndexed false
-            }
-            true
+            if (creditLine.containsMatchIn(text)) continue
+            if (isSpeakerLabel(text)) continue
+            if (kept.isEmpty() && index < 3 && isTitleHeader(text, title, normTitle)) continue
+            kept += line
         }
         if (kept.isEmpty()) return Lyrics.Empty
         if (kept.size == 1 && kept[0].text.contains("纯音乐")) return Lyrics.Empty
         return Lyrics(kept)
+    }
+
+    private fun isSpeakerLabel(text: String): Boolean {
+        if (!speakerLabel.matches(text)) return false
+        if (text.endsWith("：") || text.contains('/')) return true
+        return text.split(' ').count { it.isNotEmpty() } <= 2
+    }
+
+    private fun isTitleHeader(text: String, title: String, normTitle: String): Boolean {
+        if (normTitle.isEmpty()) return false
+        if (text.contains(" - ") && normalizeKey(text).startsWith(normTitle)) return true
+        // "We Don't Talk About Bruno (From "Encanto"/Soundtrack Version)"
+        if (title.isEmpty() || !text.startsWith(title, ignoreCase = true)) return false
+        val rest = text.substring(title.length).trimStart()
+        return rest.startsWith("(") || rest.startsWith("（") || rest.startsWith("-")
     }
 
     private fun decodeHtmlEntities(text: String): String {
