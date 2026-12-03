@@ -15,6 +15,7 @@ import com.badlogic.gdx.graphics.profiling.GLProfiler
 import com.badlogic.gdx.math.MathUtils
 import com.badlogic.gdx.utils.PerformanceCounter
 import com.badlogic.gdx.utils.viewport.ScreenViewport
+import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import java.util.Locale
 import java.util.zip.Deflater
 import kotlin.math.cos
@@ -52,6 +53,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
     private lateinit var glassShader: ShaderProgram
     private var fontShader: ShaderProgram? = null
 
+    private val lyricsOverlay = WallpaperLyricsOverlay()
     private var debugFont: BitmapFont? = null
     private lateinit var viewport: ScreenViewport
     private var randTexture: Texture? = null
@@ -233,6 +235,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
         screenFbo = null
         randTexture?.dispose()
         randTexture = null
+        lyricsOverlay.dispose()
     }
 
     override fun resume() {
@@ -407,7 +410,10 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
                 textCounter.start()
             }
 
-            // Pass 4: Optional debug profiler overlay
+            // Pass 4: Synced lyrics overlay
+            lyricsOverlay.render(batch, width, height, delta)
+
+            // Pass 5: Optional debug profiler overlay
             batch.begin()
             if (debugMode) {
                 batch.enableBlending()
@@ -604,6 +610,18 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
 
     fun setPostProcessingMode(mode: String) {
         postProcessingMode = mode
+    }
+
+    fun setLyrics(lines: List<LyricsLine>) {
+        lyricsOverlay.setLyrics(lines)
+    }
+
+    fun setLyricsStyle(style: WallpaperLyricsStyle) {
+        lyricsOverlay.setStyle(style)
+    }
+
+    fun setLyricsPlayback(positionMs: Long, updateRealtimeMs: Long, speed: Float, playing: Boolean) {
+        lyricsOverlay.setPlayback(positionMs, updateRealtimeMs, speed, playing)
     }
 
     fun setPerformanceMode(enabled: Boolean) {

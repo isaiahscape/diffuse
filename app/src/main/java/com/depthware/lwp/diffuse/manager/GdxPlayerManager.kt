@@ -7,6 +7,8 @@ import com.badlogic.gdx.Gdx
 import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.engine.DiffusePlayer
 import com.depthware.lwp.diffuse.engine.PlayerArtwork
+import com.depthware.lwp.diffuse.engine.WallpaperLyricsStyle
+import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import com.depthware.lwp.diffuse.util.DiffuseUtils
 import com.depthware.lwp.diffuse.v2.R
 
@@ -33,6 +35,7 @@ object GdxPlayerManager {
                         DiffuseUtils.getValueOrDefault(vm.hdrEnabledToApply, false),
                         DiffuseUtils.getValueOrDefault(vm.hdrIntensity, 1.6f)
                     )
+                    WallpaperLyricsManager.onPlayerReady()
                 }
 
                 override fun onFrameRendered() = Unit
@@ -162,6 +165,24 @@ object GdxPlayerManager {
         val app = Gdx.app ?: return
         val scaledBitmap = PlayerArtwork.prepare(DiffuseApplication.appContext(), bitmap)
         app.postRunnable { PlayerArtwork.upload(player, scaledBitmap) }
+    }
+
+    fun setLyrics(lines: List<LyricsLine>) {
+        val player = currentPlayer ?: return
+        val app = Gdx.app ?: return
+        app.postRunnable { player.setLyrics(lines) }
+    }
+
+    fun setLyricsStyle(style: WallpaperLyricsStyle) {
+        val player = currentPlayer ?: return
+        val app = Gdx.app ?: return
+        app.postRunnable { player.setLyricsStyle(style) }
+    }
+
+    fun setLyricsPlayback(positionMs: Long, updateRealtimeMs: Long, speed: Float, playing: Boolean) {
+        val player = currentPlayer ?: return
+        val app = Gdx.app ?: return
+        app.postRunnable { player.setLyricsPlayback(positionMs, updateRealtimeMs, speed, playing) }
     }
 
     fun setPostProcessingMode(mode: String) {

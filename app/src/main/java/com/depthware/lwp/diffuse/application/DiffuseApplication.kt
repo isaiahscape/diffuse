@@ -7,6 +7,7 @@ import com.depthware.lwp.diffuse.manager.AudioVisualizerManager
 import com.depthware.lwp.diffuse.manager.GdxPlayerManager
 import com.depthware.lwp.diffuse.manager.NotificationChannelManager
 import com.depthware.lwp.diffuse.manager.NotificationRegulatorManager
+import com.depthware.lwp.diffuse.manager.WallpaperLyricsManager
 import com.depthware.lwp.diffuse.service.FlickWallpaperRenderService
 import com.depthware.lwp.diffuse.ui.lyrics.AccordUiUtils
 import com.google.android.material.color.DynamicColors
@@ -45,6 +46,7 @@ class DiffuseApplication : Application() {
         Logger.addLogAdapter(AndroidLogAdapter(formatStrategy))
 
         GdxPlayerManager.initObservers()
+        WallpaperLyricsManager.init()
         AudioVisualizerManager.init()
         NotificationRegulatorManager.schedule()
         NotificationChannelManager.createChannels()
