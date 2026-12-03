@@ -68,7 +68,7 @@ class UniversalViewModel : ViewModel() {
     val liveBeatsStrength = MutableLiveData<Float>()
     val bpmSourceMode = MutableLiveData("auto")
     val lyricsProvider = MutableLiveData(LyricsProvider.DEFAULT.key)
-    val wallpaperLyricsEnabled = MutableLiveData<Boolean>(true)
+    val wallpaperLyricsEnabled = MutableLiveData<Boolean>(false)
     val wallpaperLyricsSize = MutableLiveData<Float>(24f)
     val wallpaperLyricsPosition = MutableLiveData<Float>(0.5f)
     val wallpaperLyricsOpacity = MutableLiveData<Float>(1f)
@@ -267,7 +267,7 @@ class UniversalViewModel : ViewModel() {
         val storedBpmSource = p.getString("bpmSourceMode", "auto") ?: "auto"
         bpmSourceMode.value = if (storedBpmSource == "audio" || storedBpmSource == "online" || storedBpmSource == "auto") storedBpmSource else "auto"
         lyricsProvider.value = LyricsProvider.fromKey(p.getString("lyricsProvider", null)).key
-        wallpaperLyricsEnabled.value = p.getBoolean("wallpaperLyricsEnabled", true)
+        wallpaperLyricsEnabled.value = p.getBoolean("wallpaperLyricsEnabled", false)
         wallpaperLyricsSize.value = p.getFloat("wallpaperLyricsSize", 24f).coerceIn(14f, 40f)
         wallpaperLyricsPosition.value = p.getFloat("wallpaperLyricsPosition", 0.5f).coerceIn(0.1f, 0.9f)
         wallpaperLyricsOpacity.value = p.getFloat("wallpaperLyricsOpacity", 1f).coerceIn(0.2f, 1f)
@@ -327,7 +327,7 @@ class UniversalViewModel : ViewModel() {
             putFloat("liveBeatsStrength", DiffuseUtils.getValueOrDefault(liveBeatsStrength, 0.5f))
             putString("bpmSourceMode", DiffuseUtils.getValueOrDefault(bpmSourceMode, "auto"))
             putString("lyricsProvider", DiffuseUtils.getValueOrDefault(lyricsProvider, LyricsProvider.DEFAULT.key))
-            putBoolean("wallpaperLyricsEnabled", DiffuseUtils.getValueOrDefault(wallpaperLyricsEnabled, true))
+            putBoolean("wallpaperLyricsEnabled", DiffuseUtils.getValueOrDefault(wallpaperLyricsEnabled, false))
             putFloat("wallpaperLyricsSize", DiffuseUtils.getValueOrDefault(wallpaperLyricsSize, 24f))
             putFloat("wallpaperLyricsPosition", DiffuseUtils.getValueOrDefault(wallpaperLyricsPosition, 0.5f))
             putFloat("wallpaperLyricsOpacity", DiffuseUtils.getValueOrDefault(wallpaperLyricsOpacity, 1f))

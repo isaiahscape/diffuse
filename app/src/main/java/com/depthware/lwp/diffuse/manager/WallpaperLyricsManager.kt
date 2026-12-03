@@ -69,7 +69,7 @@ object WallpaperLyricsManager {
     private fun updateStyleFromSettings() {
         val vm = ViewModelManager.viewModel
         val newStyle = WallpaperLyricsStyle(
-            enabled = vm.wallpaperLyricsEnabled.value ?: true,
+            enabled = vm.wallpaperLyricsEnabled.value ?: false,
             textSizeSp = vm.wallpaperLyricsSize.value ?: 24f,
             color = if (vm.wallpaperLyricsMatchPalette.value == true) paletteColor else Color.WHITE,
             opacity = vm.wallpaperLyricsOpacity.value ?: 1f,

@@ -21,7 +21,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 data class WallpaperLyricsStyle(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val textSizeSp: Float = 24f,
     /** ARGB color the white line textures are tinted with. */
     val color: Int = android.graphics.Color.WHITE,
