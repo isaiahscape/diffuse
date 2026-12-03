@@ -600,11 +600,16 @@ object LyricsParser {
                     val wordDur = tok.groupValues[2].toLongOrNull() ?: 0L
                     val chunk = tok.groupValues[3]
                     if (chunk.isEmpty()) continue
-                    val startOffset = sb.length
+                    val chunkStart = sb.length
                     sb.append(chunk)
                     if (chunk.isBlank()) continue
+                    // Chunks carry their separating spaces ("been "); keep word ranges on the glyphs only.
+                    val leadingWs = chunk.length - chunk.trimStart().length
+                    val trailingWs = chunk.length - chunk.trimEnd().length
                     val wordEnd = (wordStart + wordDur).coerceAtLeast(wordStart + 80L)
-                    rawWords.add(LyricsWord(wordStart, wordEnd, startOffset, sb.length))
+                    rawWords.add(
+                        LyricsWord(wordStart, wordEnd, chunkStart + leadingWs, sb.length - trailingWs)
+                    )
                 }
             }
 

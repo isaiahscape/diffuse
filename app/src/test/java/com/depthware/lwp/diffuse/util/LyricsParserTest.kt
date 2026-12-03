@@ -130,8 +130,7 @@ class LyricsParserTest {
             "{\"t\":0,\"c\":[{\"tx\":\"作词: \"},{\"tx\":\"Someone\"}]}",
             "[27360,1290](27360,240,0)I've (27600,90,0)been (27690,360,0)tryna (28050,600,0)call",
             "[32820,2000](32820,540,0)Maybe (33360,400,0)(oh (33760,500,0)yeah)"
-        ).joinToString("
-")
+        ).joinToString("\n")
 
         val result = LyricsParser.parseNeteaseYrc(raw)
         assertEquals(2, result.lyrics.size)
