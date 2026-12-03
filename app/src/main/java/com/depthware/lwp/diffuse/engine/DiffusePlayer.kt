@@ -25,6 +25,8 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
 
     companion object {
         const val ALBUM_FBO_SIZE = 192
+        private const val ALBUM_FADE_SECONDS = 1.6f
+        private const val MAX_FADE_STEP_SECONDS = 1.0f / 20.0f
     }
 
     interface PlayerCallback {
@@ -44,7 +46,11 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
     private lateinit var fboB: FrameBuffer
     private lateinit var fboC: FrameBuffer
     private var screenFbo: FrameBuffer? = null
-    private var showAlbumImmediately = false
+    // Album crossfade: fboC holds the colors shown when the new album arrived, fboB the target.
+    // Each frame fboA is rebuilt as an eased mix of the two, so the transition never accumulates
+    // 8-bit rounding error frame over frame (which used to make channels stall and then snap).
+    private var fadeProgress = 1.0f
+    private var fadePending = false
 
     private lateinit var blurShader: ShaderProgram
     private lateinit var noiseShader: ShaderProgram
@@ -313,30 +319,31 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
                 fadeCounter.start()
             }
 
-            // Pass 1: Copy current state (fboA) -> scratch (fboC), then crossfade fboC -> fboA toward fboB (unit 1)
-            fboC.begin()
-            batch.begin()
-            Gdx.gl.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
-            batch.shader = null
-            batch.draw(fboA.colorBufferTexture, 0.0f, 0.0f, widthF, heightF, 0.0f, 0.0f, 1.0f, 1.0f)
-            batch.flush()
-            batch.end()
-            fboC.end()
+            // Pass 1: While an album change is in flight, rebuild fboA = mix(fboC, fboB, eased t)
+            if (fadePending) {
+                fadeProgress = minOf(1.0f, fadeProgress + minOf(delta, MAX_FADE_STEP_SECONDS) / ALBUM_FADE_SECONDS)
+                val t = fadeProgress
+                val eased = t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f)
 
-            fboA.begin()
-            Gdx.gl.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
-            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
-            fadeShader.bind()
-            fadeShader.setUniformi("u_targetTexture", 1)
-            fadeShader.setUniformf("u_lerp", if (showAlbumImmediately) 1.0f else 0.0f)
-            showAlbumImmediately = false
-            batch.begin()
-            batch.shader = fadeShader
-            batch.draw(fboC.colorBufferTexture, 0.0f, 0.0f, widthF, heightF, 0.0f, 0.0f, 1.0f, 1.0f)
-            batch.flush()
-            batch.end()
-            fboA.end()
+                fboA.begin()
+                Gdx.gl.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+                Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+                fadeShader.bind()
+                fadeShader.setUniformi("u_targetTexture", 1)
+                fadeShader.setUniformf("u_lerp", eased)
+                fboB.colorBufferTexture.bind(1)
+                Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
+                batch.begin()
+                batch.shader = fadeShader
+                batch.draw(fboC.colorBufferTexture, 0.0f, 0.0f, widthF, heightF, 0.0f, 0.0f, 1.0f, 1.0f)
+                batch.flush()
+                batch.end()
+                fboA.end()
+
+                if (fadeProgress >= 1.0f) {
+                    fadePending = false
+                }
+            }
 
             if (debugMode) {
                 fadeCounter.stop()
@@ -492,6 +499,17 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
             blurCounter.start()
         }
 
+        // Snapshot what is on screen right now (even mid-fade) as the start of the new crossfade.
+        fboC.begin()
+        Gdx.gl.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        batch.begin()
+        batch.shader = null
+        batch.draw(fboA.colorBufferTexture, 0.0f, 0.0f, Gdx.graphics.width.toFloat(), Gdx.graphics.height.toFloat(), 0.0f, 0.0f, 1.0f, 1.0f)
+        batch.flush()
+        batch.end()
+        fboC.end()
+
         tempA.begin()
         Gdx.gl.glClearColor(0.0f, 0.0f, 0.0f, 1.0f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
@@ -545,7 +563,8 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
         }
         tempA.dispose()
         tempB.dispose()
-        showAlbumImmediately = immediate
+        fadeProgress = if (immediate) 1.0f else 0.0f
+        fadePending = true
     }
 
     fun setAudioStrength(strength: Float) {

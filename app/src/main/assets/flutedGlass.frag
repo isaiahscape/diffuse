@@ -14,6 +14,19 @@ uniform int u_isFinalPass;
 varying vec4 v_color;
 varying vec2 v_texCoord;
 
+#if defined(GL_ES) && defined(GL_FRAGMENT_PRECISION_HIGH)
+#define DITHER_P highp
+#else
+#define DITHER_P
+#endif
+
+// Interleaved gradient noise, +-0.5 LSB: hides 8-bit steps without visible grain.
+float ditherNoise() {
+    DITHER_P vec2 p = gl_FragCoord.xy;
+    DITHER_P float n = fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+    return (n - 0.5) / 255.0;
+}
+
 vec4 applyOutputGrading(vec4 c) {
     if (u_isFinalPass == 0) {
         return c;
@@ -29,7 +42,7 @@ vec4 applyOutputGrading(vec4 c) {
         hdr = (hdr / (hdr + vec3(0.65))) * 1.65;
         rgb = pow(clamp(hdr, 0.0, 1.0), vec3(1.0 / 2.2));
     }
-    return vec4(rgb, c.a);
+    return vec4(rgb + ditherNoise(), c.a);
 }
 
 void main() {

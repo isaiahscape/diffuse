@@ -14,6 +14,19 @@ uniform int u_pre_compute;
 varying vec4 v_color;
 varying vec2 v_texCoord;
 
+#if defined(GL_ES) && defined(GL_FRAGMENT_PRECISION_HIGH)
+#define DITHER_P highp
+#else
+#define DITHER_P
+#endif
+
+// Interleaved gradient noise, +-0.5 LSB: hides 8-bit steps without visible grain.
+float ditherNoise() {
+    DITHER_P vec2 p = gl_FragCoord.xy;
+    DITHER_P float n = fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+    return (n - 0.5) / 255.0;
+}
+
 
 float random (in vec2 _st) {
 //    return fract(sin(dot(_st.xy,
@@ -90,5 +103,5 @@ void main()
     r = (r-vec2(0.5,0.5)) * (u_scale + u_border) + vec2(0.5,0.5); // make uv to corner
 
     vec4 color = texture2D(u_texture, r);
-    gl_FragColor = color;
+    gl_FragColor = vec4(color.rgb + ditherNoise(), color.a);
 }
