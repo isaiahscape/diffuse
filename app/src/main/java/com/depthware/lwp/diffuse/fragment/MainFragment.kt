@@ -512,6 +512,17 @@ class MainFragment : Fragment() {
             vm.setHdrModeFromRadioId(checkedId)
         }
 
+        // Lyrics source
+        vm.lyricsProvider.observe(viewLifecycleOwner) {
+            val desiredId = vm.getLyricsProviderRadioId()
+            if (card.rgLyricsProvider.checkedRadioButtonId != desiredId) {
+                card.rgLyricsProvider.check(desiredId)
+            }
+        }
+        card.rgLyricsProvider.setOnCheckedChangeListener { _, checkedId ->
+            vm.setLyricsProviderFromRadioId(checkedId)
+        }
+
         vm.hdrIntensity.observe(viewLifecycleOwner) { intensity ->
             if (intensity != null) {
                 val snapped = (Math.round(intensity * 20f) / 20f).coerceIn(

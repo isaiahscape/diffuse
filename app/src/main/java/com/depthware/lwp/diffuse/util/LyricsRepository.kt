@@ -9,12 +9,27 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Collections
 import java.util.Locale
+import kotlin.math.abs
 
 data class LyricsLookupResult(
     val lyrics: Lyrics,
     val isSynced: Boolean,
-    val hasWordTiming: Boolean = false
+    val hasWordTiming: Boolean = false,
+    val provider: LyricsProvider? = null
 )
+
+enum class LyricsProvider(val key: String) {
+    LRCLIB("lrclib"),
+    NETEASE("netease"),
+    QQMUSIC("qqmusic");
+
+    companion object {
+        val DEFAULT = LRCLIB
+
+        fun fromKey(key: String?): LyricsProvider =
+            entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
 
 object LyricsRepository {
 
@@ -23,9 +38,23 @@ object LyricsRepository {
     private val featNoise = Regex("""\s+(feat\.?|ft\.?)\s+.*$""", RegexOption.IGNORE_CASE)
     private val nonWord = Regex("""[^\p{L}\p{N}\s]+""")
     private val multiSpace = Regex("""\s+""")
+    private val creditLine = Regex(
+        """^(作词|作曲|编曲|制作人|监制|混音|母带|录音|和声|吉他|贝斯|鼓|弦乐|词|曲|编|""" +
+            """lyrics|lyricist|lyrics by|words by|written by|composed by|composer|composition|""" +
+            """music by|produced by|producer|arranged by|arranger|mixed by|mastered by|recorded by)""" +
+            """\s*[:：]""",
+        RegexOption.IGNORE_CASE
+    )
+    private val numericEntity = Regex("""&#(\d+);""")
 
-    private const val MXM_APP_ID = "android-player-v1.0"
-    private const val MXM_USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/AP1A)"
+    private const val UA_DEFAULT = "DiffuseAndroid/1.3"
+    private const val UA_BROWSER =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+    private const val NETEASE_REFERER = "https://music.163.com/"
+    private const val QQ_REFERER = "https://y.qq.com/portal/player.html"
+    private const val MAX_DURATION_DIFF_MS = 20_000L
+    private const val MAX_CANDIDATES = 3
+
     private const val MAX_CACHE_ENTRIES = 64
     private val cache: MutableMap<String, LyricsLookupResult> = Collections.synchronizedMap(
         object : LinkedHashMap<String, LyricsLookupResult>(MAX_CACHE_ENTRIES, 0.75f, true) {
@@ -34,255 +63,75 @@ object LyricsRepository {
         }
     )
 
-    @Volatile
-    private var musixmatchToken: String? = null
-    private val tokenLock = Any()
+    private val emptyResult = LyricsLookupResult(Lyrics.Empty, false, false)
 
+    /**
+     * Looks up lyrics with [preferred] first. If it has no synced lyrics, the remaining
+     * providers are tried in order; the first synced result wins, otherwise the first
+     * plain-text result is returned.
+     */
     fun fetchLyrics(
         title: String,
         artist: String,
         album: String,
-        durationMs: Long
+        durationMs: Long,
+        preferred: LyricsProvider = LyricsProvider.DEFAULT
     ): LyricsLookupResult {
         val cleanTitle = cleanTrackText(title)
         val cleanArtist = cleanTrackText(stripSourceSuffix(artist))
         val cleanAlbum = cleanTrackText(album)
-        if (cleanTitle.isEmpty()) return LyricsLookupResult(Lyrics.Empty, false, false)
+        if (cleanTitle.isEmpty()) return emptyResult
 
-        val key = "${normalizeKey(cleanArtist)}|${normalizeKey(cleanTitle)}"
+        val key = "${preferred.key}|${normalizeKey(cleanArtist)}|${normalizeKey(cleanTitle)}"
         cache[key]?.let { return it }
 
-        val canonical = if (cleanArtist.isNotEmpty()) {
-            tryItunesCanonicalize(cleanArtist, cleanTitle)
-        } else {
-            null
-        }
-
-        val ttmlResult = fetchOnlineTtml(cleanTitle, cleanArtist, canonical)
-        if (ttmlResult != null && ttmlResult.hasWordTiming) {
-            cache[key] = ttmlResult
-            return ttmlResult
-        }
-
-        val mxmResult = fetchFromMusixmatch(cleanTitle, cleanArtist, durationMs, canonical)
-        if (mxmResult != null && mxmResult.hasWordTiming) {
-            cache[key] = mxmResult
-            return mxmResult
-        }
-
-        val lrcLibResult = fetchFromLrcLib(cleanTitle, cleanArtist, cleanAlbum, durationMs)
-        val chosen = when {
-            lrcLibResult.hasWordTiming -> lrcLibResult
-            ttmlResult != null && ttmlResult.isSynced -> ttmlResult
-            mxmResult != null && mxmResult.isSynced -> mxmResult
-            lrcLibResult.isSynced -> lrcLibResult
-            lrcLibResult.lyrics.lyrics.isNotEmpty() -> lrcLibResult
-            mxmResult != null && mxmResult.lyrics.lyrics.isNotEmpty() -> mxmResult
-            ttmlResult != null && ttmlResult.lyrics.lyrics.isNotEmpty() -> ttmlResult
-            else -> LyricsLookupResult(Lyrics.Empty, false, false)
-        }
-        if (chosen.lyrics.lyrics.isNotEmpty()) {
-            cache[key] = chosen
-        }
-        return chosen
-    }
-
-    private fun fetchOnlineTtml(
-        title: String,
-        artist: String,
-        canonical: Pair<String, String>?
-    ): LyricsLookupResult? {
-        tryBoiduTtml(title, artist)?.let { return it }
-        if (canonical != null) {
-            val cArtist = cleanTrackText(canonical.first)
-            val cTitle = cleanTrackText(canonical.second)
-            if (!cTitle.equals(title, ignoreCase = true) || !cArtist.equals(artist, ignoreCase = true)) {
-                tryBoiduTtml(cTitle, cArtist)?.let { return it }
-            }
-        }
-        return null
-    }
-
-    private fun tryBoiduTtml(title: String, artist: String): LyricsLookupResult? {
-        if (title.isBlank() || artist.isBlank()) return null
-        val url =
-            "https://lyrics-api.boidu.dev/getLyrics?s=${urlEncode(title)}&a=${urlEncode(artist)}"
-        val json = httpGetString(url) ?: return null
-        return try {
-            val ttml = JSONObject(json).optString("ttml")
-            if (ttml.isBlank() || ttml == "null") return null
-            val parsed = LyricsParser.parseTtml(ttml)
-            if (parsed.lyrics.isEmpty()) return null
-            val hasWords = parsed.lyrics.any { it.words.isNotEmpty() || it.backgroundWords.isNotEmpty() }
-            LyricsLookupResult(parsed, isSynced = true, hasWordTiming = hasWords)
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun fetchFromMusixmatch(
-        title: String,
-        artist: String,
-        durationMs: Long,
-        canonical: Pair<String, String>?
-    ): LyricsLookupResult? {
-        queryMusixmatch(title, artist, durationMs)?.let { res ->
-            if (res.hasWordTiming) return res
-        }
-        if (canonical != null) {
-            val cArtist = cleanTrackText(canonical.first)
-            val cTitle = cleanTrackText(canonical.second)
-            if (!cTitle.equals(title, ignoreCase = true) || !cArtist.equals(artist, ignoreCase = true)) {
-                queryMusixmatch(cTitle, cArtist, durationMs)?.let { return it }
-            }
-        }
-        return queryMusixmatch(title, artist, 0L)
-    }
-
-    private fun queryMusixmatch(
-        title: String,
-        artist: String,
-        durationMs: Long
-    ): LyricsLookupResult? {
-        if (title.isBlank()) return null
-        var token = getOrFetchMusixmatchToken(forceRefresh = false) ?: return null
-
-        for (attempt in 0..1) {
-            val url = buildString {
-                append("https://apic-appmobile.musixmatch.com/ws/1.1/macro.subtitles.get")
-                append("?format=json")
-                append("&namespace=lyrics_richsynched")
-                append("&subtitle_format=mxm")
-                append("&app_id=").append(MXM_APP_ID)
-                append("&q_track=").append(urlEncode(title))
-                if (artist.isNotBlank()) {
-                    append("&q_artist=").append(urlEncode(artist))
-                }
-                if (durationMs > 1000L) {
-                    append("&q_duration=").append(durationMs / 1000L)
-                }
-                append("&optional_calls=track.richsync")
-                append("&richsync_compact_type=words")
-                append("&usertoken=").append(urlEncode(token))
-            }
-            val body = httpGetString(url, MXM_USER_AGENT) ?: return null
-            try {
-                val msg = JSONObject(body).optJSONObject("message") ?: return null
-                val statusCode = msg.optJSONObject("header")?.optInt("status_code", 0) ?: 0
-                if (statusCode == 401 || statusCode == 402) {
-                    if (attempt == 0) {
-                        token = getOrFetchMusixmatchToken(forceRefresh = true) ?: return null
-                        continue
-                    }
-                    return null
-                }
-                if (statusCode != 200) return null
-                val macroCalls = msg.optJSONObject("body")?.optJSONObject("macro_calls") ?: return null
-
-                val richBody = macroCalls.optJSONObject("track.richsync.get")
-                    ?.optJSONObject("message")
-                    ?.optJSONObject("body")
-                    ?.optJSONObject("richsync")
-                    ?.optString("richsync_body")
-                if (!richBody.isNullOrBlank() && richBody != "null") {
-                    val parsedRich = LyricsParser.parseMusixmatchRichSync(richBody)
-                    if (parsedRich.lyrics.isNotEmpty()) {
-                        val hasWords = parsedRich.lyrics.any { it.words.isNotEmpty() || it.backgroundWords.isNotEmpty() }
-                        return LyricsLookupResult(parsedRich, isSynced = true, hasWordTiming = hasWords)
-                    }
-                }
-
-                val subList = macroCalls.optJSONObject("track.subtitles.get")
-                    ?.optJSONObject("message")
-                    ?.optJSONObject("body")
-                    ?.optJSONArray("subtitle_list")
-                if (subList != null && subList.length() > 0) {
-                    val subBody = subList.optJSONObject(0)
-                        ?.optJSONObject("subtitle")
-                        ?.optString("subtitle_body")
-                    if (!subBody.isNullOrBlank() && subBody != "null") {
-                        val parsedSub = LyricsParser.parseMusixmatchSubtitles(subBody)
-                        if (parsedSub.lyrics.isNotEmpty()) {
-                            return LyricsLookupResult(parsedSub, isSynced = true, hasWordTiming = false)
-                        }
-                    }
-                }
-
-                val plainBody = macroCalls.optJSONObject("track.lyrics.get")
-                    ?.optJSONObject("message")
-                    ?.optJSONObject("body")
-                    ?.optJSONObject("lyrics")
-                    ?.optString("lyrics_body")
-                if (!plainBody.isNullOrBlank() && plainBody != "null") {
-                    val parsedPlain = LyricsParser.parse(plainBody)
-                    if (parsedPlain.lyrics.isNotEmpty()) {
-                        return LyricsLookupResult(parsedPlain, isSynced = false, hasWordTiming = false)
-                    }
-                }
-                return null
-            } catch (_: Exception) {
-                return null
-            }
-        }
-        return null
-    }
-
-    private fun getOrFetchMusixmatchToken(forceRefresh: Boolean): String? {
-        if (!forceRefresh) {
-            musixmatchToken?.let { return it }
-        }
-        synchronized(tokenLock) {
-            if (!forceRefresh) {
-                musixmatchToken?.let { return it }
-            }
-            val jsonStr = httpGetString(
-                "https://apic-appmobile.musixmatch.com/ws/1.1/token.get?app_id=$MXM_APP_ID",
-                MXM_USER_AGENT
-            ) ?: return null
-            return try {
-                val token = JSONObject(jsonStr)
-                    .optJSONObject("message")
-                    ?.optJSONObject("body")
-                    ?.optString("user_token")
-                if (!token.isNullOrBlank() && !token.all { it == '0' }) {
-                    musixmatchToken = token
-                    token
-                } else {
-                    null
-                }
+        val order = listOf(preferred) + LyricsProvider.entries.filter { it != preferred }
+        var fallbackPlain: LyricsLookupResult? = null
+        var chosen: LyricsLookupResult? = null
+        for (provider in order) {
+            val result = try {
+                fetchFrom(provider, cleanTitle, cleanArtist, cleanAlbum, durationMs)
             } catch (_: Exception) {
                 null
+            } ?: continue
+            if (result.lyrics.lyrics.isEmpty()) continue
+            if (result.isSynced) {
+                chosen = result
+                break
             }
+            if (fallbackPlain == null) fallbackPlain = result
         }
+
+        val final = chosen ?: fallbackPlain ?: emptyResult
+        if (final.lyrics.lyrics.isNotEmpty()) {
+            cache[key] = final
+        }
+        return final
     }
 
-    private fun tryItunesCanonicalize(artist: String, title: String): Pair<String, String>? {
-        val term = if (artist.isEmpty()) title else "$artist $title"
-        val jsonStr = httpGetString(
-            "https://itunes.apple.com/search?entity=song&limit=5&term=${urlEncode(term)}"
-        ) ?: return null
-        return try {
-            val results = JSONObject(jsonStr).optJSONArray("results") ?: return null
-            for (i in 0 until results.length()) {
-                val item = results.optJSONObject(i) ?: continue
-                val candArtist = item.optString("artistName")
-                val candTitle = item.optString("trackName")
-                if (isCandidateMatch(artist, title, candArtist, candTitle)) {
-                    return candArtist to candTitle
-                }
-            }
-            null
-        } catch (_: Exception) {
-            null
+    private fun fetchFrom(
+        provider: LyricsProvider,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long
+    ): LyricsLookupResult? {
+        val result = when (provider) {
+            LyricsProvider.LRCLIB -> fetchFromLrcLib(title, artist, album, durationMs)
+            LyricsProvider.NETEASE -> fetchFromNetease(title, artist, durationMs)
+            LyricsProvider.QQMUSIC -> fetchFromQqMusic(title, artist, durationMs)
         }
+        return result?.copy(provider = provider)
     }
+
+    // region LRCLIB
 
     private fun fetchFromLrcLib(
         title: String,
         artist: String,
         album: String,
         durationMs: Long
-    ): LyricsLookupResult {
+    ): LyricsLookupResult? {
         if (artist.isNotEmpty()) {
             val params = buildString {
                 append("track_name=").append(urlEncode(title))
@@ -296,7 +145,7 @@ object LyricsRepository {
             }
             val directJson = httpGetString("https://lrclib.net/api/get?$params")
             if (!directJson.isNullOrBlank()) {
-                extractFromObject(JSONObject(directJson))?.let { return it }
+                extractFromLrcLibObject(JSONObject(directJson))?.let { return it }
             }
         }
 
@@ -314,23 +163,22 @@ object LyricsRepository {
                 if (!isCandidateMatch(artist, title, obj.optString("artistName"), obj.optString("trackName"))) {
                     continue
                 }
-                val parsed = extractFromObject(obj) ?: continue
+                val parsed = extractFromLrcLibObject(obj) ?: continue
                 if (parsed.isSynced) return parsed
                 if (fallbackPlain == null) fallbackPlain = parsed
             }
             if (fallbackPlain != null) return fallbackPlain
         }
 
-        return LyricsLookupResult(Lyrics.Empty, false, false)
+        return null
     }
 
-    private fun extractFromObject(obj: JSONObject): LyricsLookupResult? {
+    private fun extractFromLrcLibObject(obj: JSONObject): LyricsLookupResult? {
         val synced = obj.optString("syncedLyrics")
         if (synced.isNotBlank() && synced != "null") {
             val parsed = LyricsParser.parseLrc(synced)
             if (parsed.lyrics.isNotEmpty()) {
-                val hasWords = parsed.lyrics.any { it.words.isNotEmpty() || it.backgroundWords.isNotEmpty() }
-                return LyricsLookupResult(parsed, isSynced = true, hasWordTiming = hasWords)
+                return LyricsLookupResult(parsed, isSynced = true, hasWordTiming = parsed.hasWordTiming())
             }
         }
         val plain = obj.optString("plainLyrics")
@@ -341,6 +189,155 @@ object LyricsRepository {
             }
         }
         return null
+    }
+
+    // endregion
+
+    // region NetEase Cloud Music
+
+    private fun fetchFromNetease(title: String, artist: String, durationMs: Long): LyricsLookupResult? {
+        val term = if (artist.isEmpty()) title else "$title $artist"
+        val json = httpGetString(
+            "https://music.163.com/api/search/get?s=${urlEncode(term)}&type=1&limit=10&offset=0",
+            UA_BROWSER,
+            NETEASE_REFERER
+        ) ?: return null
+        val songs = JSONObject(json).optJSONObject("result")?.optJSONArray("songs") ?: return null
+
+        val candidates = mutableListOf<Candidate>()
+        for (i in 0 until songs.length()) {
+            val song = songs.optJSONObject(i) ?: continue
+            val artists = song.optJSONArray("artists")
+            val artistNames = (0 until (artists?.length() ?: 0))
+                .mapNotNull { artists?.optJSONObject(it)?.optString("name") }
+            candidates += Candidate(
+                id = song.optLong("id").toString(),
+                title = song.optString("name"),
+                artists = artistNames,
+                durationMs = song.optLong("duration", 0L)
+            )
+        }
+
+        for (cand in rankCandidates(candidates, title, artist, durationMs)) {
+            val lyricJson = httpGetString(
+                "https://music.163.com/api/song/lyric/v1?id=${cand.id}" +
+                    "&cp=false&lv=-1&kv=-1&tv=-1&rv=-1&yv=-1&ytv=-1&yrv=-1",
+                UA_BROWSER,
+                NETEASE_REFERER
+            ) ?: continue
+            val obj = JSONObject(lyricJson)
+
+            val yrc = obj.optJSONObject("yrc")?.optString("lyric")
+            if (!yrc.isNullOrBlank()) {
+                val parsed = cleanLyrics(LyricsParser.parseNeteaseYrc(yrc), title)
+                if (parsed.lyrics.isNotEmpty()) {
+                    return LyricsLookupResult(parsed, isSynced = true, hasWordTiming = parsed.hasWordTiming())
+                }
+            }
+
+            val lrc = obj.optJSONObject("lrc")?.optString("lyric")
+            if (!lrc.isNullOrBlank()) {
+                val parsed = cleanLyrics(LyricsParser.parse(lrc), title)
+                if (parsed.lyrics.isNotEmpty()) {
+                    val synced = LyricsParser.parseLrc(lrc).lyrics.isNotEmpty()
+                    return LyricsLookupResult(parsed, isSynced = synced, hasWordTiming = false)
+                }
+            }
+        }
+        return null
+    }
+
+    // endregion
+
+    // region QQ Music
+
+    private fun fetchFromQqMusic(title: String, artist: String, durationMs: Long): LyricsLookupResult? {
+        val term = if (artist.isEmpty()) title else "$title $artist"
+        val json = httpGetString(
+            "https://c.y.qq.com/soso/fcgi-bin/client_search_cp" +
+                "?w=${urlEncode(term)}&format=json&p=1&n=10&cr=1&new_json=1",
+            UA_BROWSER,
+            QQ_REFERER
+        ) ?: return null
+        val list = JSONObject(json).optJSONObject("data")
+            ?.optJSONObject("song")
+            ?.optJSONArray("list") ?: return null
+
+        val candidates = mutableListOf<Candidate>()
+        for (i in 0 until list.length()) {
+            val song = list.optJSONObject(i) ?: continue
+            val mid = song.optString("mid")
+            if (mid.isBlank()) continue
+            val singers = song.optJSONArray("singer")
+            val singerNames = (0 until (singers?.length() ?: 0))
+                .mapNotNull { singers?.optJSONObject(it)?.optString("name") }
+            candidates += Candidate(
+                id = mid,
+                title = song.optString("name"),
+                artists = singerNames,
+                durationMs = song.optLong("interval", 0L) * 1000L,
+                fullTitle = song.optString("title")
+            )
+        }
+
+        for (cand in rankCandidates(candidates, title, artist, durationMs)) {
+            val lyricJson = httpGetString(
+                "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg" +
+                    "?songmid=${urlEncode(cand.id)}&format=json&nobase64=1&g_tk=5381" +
+                    "&inCharset=utf8&outCharset=utf-8&platform=yqq.json&needNewCode=0",
+                UA_BROWSER,
+                QQ_REFERER
+            ) ?: continue
+            val obj = JSONObject(lyricJson)
+            if (obj.optInt("code", -1) != 0) continue
+            val raw = decodeHtmlEntities(obj.optString("lyric"))
+            if (raw.isBlank()) continue
+            val parsed = cleanLyrics(LyricsParser.parse(raw), title)
+            if (parsed.lyrics.isEmpty()) continue
+            val synced = LyricsParser.parseLrc(raw).lyrics.isNotEmpty()
+            return LyricsLookupResult(parsed, isSynced = synced, hasWordTiming = parsed.hasWordTiming())
+        }
+        return null
+    }
+
+    // endregion
+
+    // region Candidate matching
+
+    private data class Candidate(
+        val id: String,
+        val title: String,
+        val artists: List<String>,
+        val durationMs: Long,
+        val fullTitle: String = title
+    )
+
+    private fun rankCandidates(
+        candidates: List<Candidate>,
+        title: String,
+        artist: String,
+        durationMs: Long
+    ): List<Candidate> {
+        val expTitle = normalizeKey(title)
+        return candidates
+            .filter { cand ->
+                isCandidateMatch(artist, title, cand.artists.joinToString(" "), cand.title)
+            }
+            .mapNotNull { cand ->
+                val durDiff = if (durationMs > 1000L && cand.durationMs > 1000L) {
+                    abs(durationMs - cand.durationMs)
+                } else {
+                    0L
+                }
+                if (durDiff > MAX_DURATION_DIFF_MS) return@mapNotNull null
+                val exactTitle = normalizeKey(cleanTrackText(cand.title)) == expTitle
+                val variantPenalty = if (normalizeKey(cand.fullTitle) != normalizeKey(cand.title)) 2_000L else 0L
+                val score = durDiff + variantPenalty + (if (exactTitle) 0L else 5_000L)
+                cand to score
+            }
+            .sortedBy { it.second }
+            .take(MAX_CANDIDATES)
+            .map { it.first }
     }
 
     private fun isCandidateMatch(
@@ -360,7 +357,54 @@ object LyricsRepository {
         return gotArtist.isNotEmpty() && (gotArtist.contains(expArtist) || expArtist.contains(gotArtist))
     }
 
-    private fun httpGetString(urlStr: String, userAgent: String = "DiffuseAndroid/1.3"): String? {
+    // endregion
+
+    // region Cleanup helpers
+
+    /**
+     * Drops credit lines ("作词 : …", "Composed by：…") and a leading "Title - Artist"
+     * header line that NetEase and QQ Music prepend to their lyrics.
+     */
+    internal fun cleanLyrics(lyrics: Lyrics, title: String): Lyrics {
+        if (lyrics.lyrics.isEmpty()) return lyrics
+        val normTitle = normalizeKey(title)
+        val kept = lyrics.lyrics.filterIndexed { index, line ->
+            val text = line.text.trim()
+            if (creditLine.containsMatchIn(text)) return@filterIndexed false
+            if (index == 0 && text.contains(" - ") && normTitle.isNotEmpty() &&
+                normalizeKey(text).startsWith(normTitle)
+            ) {
+                return@filterIndexed false
+            }
+            true
+        }
+        if (kept.isEmpty()) return Lyrics.Empty
+        if (kept.size == 1 && kept[0].text.contains("纯音乐")) return Lyrics.Empty
+        return Lyrics(kept)
+    }
+
+    private fun decodeHtmlEntities(text: String): String {
+        if (!text.contains('&')) return text
+        val decoded = numericEntity.replace(text) { m ->
+            m.groupValues[1].toIntOrNull()?.let { String(Character.toChars(it)) } ?: m.value
+        }
+        return decoded
+            .replace("&apos;", "'")
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+    }
+
+    private fun Lyrics.hasWordTiming(): Boolean =
+        lyrics.any { it.words.isNotEmpty() || it.backgroundWords.isNotEmpty() }
+
+    private fun httpGetString(
+        urlStr: String,
+        userAgent: String = UA_DEFAULT,
+        referer: String? = null
+    ): String? {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -368,6 +412,7 @@ object LyricsRepository {
                 readTimeout = 7000
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", userAgent)
+                if (referer != null) setRequestProperty("Referer", referer)
             }
             if (conn.responseCode !in 200..299) return null
             conn.inputStream.use { input ->
@@ -401,4 +446,6 @@ object LyricsRepository {
     }
 
     private fun urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    // endregion
 }

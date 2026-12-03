@@ -19,6 +19,8 @@ object LyricsParser {
     private val metadataTagRegex = Regex("""^\[[a-zA-Z#]+:[^]]*]$""")
     private val voicePrefixRegex = Regex("""^(v1|v2|1|2|M|F|D)\s*:\s*(.*)$""")
     private val bgBracketRegex = Regex("""\[bg:\s*(.*?)]""", RegexOption.IGNORE_CASE)
+    private val yrcLineHeaderRegex = Regex("""^\[(\d+),(\d+)]""")
+    private val yrcWordRegex = Regex("""\((\d+),(\d+),-?\d+\)(.*?)(?=\(\d+,\d+,-?\d+\)|$)""")
 
     fun parse(raw: String?): Lyrics {
         if (raw.isNullOrBlank()) return Lyrics.Empty
@@ -569,6 +571,69 @@ object LyricsParser {
         } catch (_: Exception) {
             Lyrics.Empty
         }
+    }
+
+    /**
+     * Parses NetEase Cloud Music YRC word-by-word lyrics:
+     * `[lineStartMs,lineDurMs](wordStartMs,wordDurMs,0)word(wordStartMs,wordDurMs,0)word…`
+     * JSON metadata lines (`{"t":…,"c":[…]}`) are skipped.
+     */
+    fun parseNeteaseYrc(raw: String): Lyrics {
+        if (raw.isBlank()) return Lyrics.Empty
+        val out = mutableListOf<LyricsLine>()
+        for (rawLine in raw.lines()) {
+            val line = rawLine.trim()
+            val header = yrcLineHeaderRegex.find(line) ?: continue
+            val lineStart = header.groupValues[1].toLongOrNull() ?: continue
+            val lineDur = header.groupValues[2].toLongOrNull() ?: 0L
+            val lineEnd = lineStart + lineDur.coerceAtLeast(0L)
+            val body = line.substring(header.range.last + 1)
+
+            val tokens = yrcWordRegex.findAll(body).toList()
+            val sb = StringBuilder()
+            val rawWords = mutableListOf<LyricsWord>()
+            if (tokens.isEmpty()) {
+                sb.append(body)
+            } else {
+                for (tok in tokens) {
+                    val wordStart = tok.groupValues[1].toLongOrNull() ?: continue
+                    val wordDur = tok.groupValues[2].toLongOrNull() ?: 0L
+                    val chunk = tok.groupValues[3]
+                    if (chunk.isEmpty()) continue
+                    val startOffset = sb.length
+                    sb.append(chunk)
+                    if (chunk.isBlank()) continue
+                    val wordEnd = (wordStart + wordDur).coerceAtLeast(wordStart + 80L)
+                    rawWords.add(LyricsWord(wordStart, wordEnd, startOffset, sb.length))
+                }
+            }
+
+            val (lineText, shift) = trimWithOffsetShift(sb.toString())
+            if (lineText.isEmpty()) continue
+            val words = rawWords.mapNotNull { w ->
+                val s = (w.startOffset - shift).coerceIn(0, lineText.length)
+                val e = (w.endOffset - shift).coerceIn(0, lineText.length)
+                if (e > s) w.copy(startOffset = s, endOffset = e) else null
+            }
+
+            val splitBg = splitTrailingBackground(lineText, words)
+            if (splitBg != null) {
+                out.add(splitBg.copy(timestamp = lineStart, endTimestamp = maxOf(lineEnd, splitBg.endTimestamp)))
+            } else {
+                val wordsEnd = words.maxOfOrNull { it.endTimeMs } ?: lineEnd
+                out.add(
+                    LyricsLine(
+                        timestamp = lineStart,
+                        agent = null,
+                        text = lineText,
+                        background = null,
+                        endTimestamp = maxOf(lineEnd, wordsEnd),
+                        words = words
+                    )
+                )
+            }
+        }
+        return if (out.isEmpty()) Lyrics.Empty else Lyrics(out.sortedBy { it.timestamp })
     }
 
     private fun splitTrailingBackground(lineText: String, words: List<LyricsWord>): LyricsLine? {

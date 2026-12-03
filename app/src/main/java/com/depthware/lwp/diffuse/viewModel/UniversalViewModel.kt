@@ -17,6 +17,7 @@ import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.manager.MusicPaletteManager
 import com.depthware.lwp.diffuse.manager.SliceNotifier
 import com.depthware.lwp.diffuse.util.DiffuseUtils
+import com.depthware.lwp.diffuse.util.LyricsProvider
 import com.depthware.lwp.diffuse.v2.BuildConfig
 import com.depthware.lwp.diffuse.v2.R
 import java.util.Date
@@ -65,6 +66,7 @@ class UniversalViewModel : ViewModel() {
     val enableLiveBeats = MutableLiveData<Boolean>()
     val liveBeatsStrength = MutableLiveData<Float>()
     val bpmSourceMode = MutableLiveData("auto")
+    val lyricsProvider = MutableLiveData(LyricsProvider.DEFAULT.key)
     val detectedBpm = MutableLiveData(0)
     val detectedBpmLabel = MutableLiveData("")
     val enableDebugMode = MutableLiveData<Boolean>()
@@ -194,6 +196,7 @@ class UniversalViewModel : ViewModel() {
             enableLiveBeats,
             liveBeatsStrength,
             bpmSourceMode,
+            lyricsProvider,
             enableDebugMode,
             enableWallpaperColorAPI,
             enableGraphicsOverride,
@@ -240,6 +243,7 @@ class UniversalViewModel : ViewModel() {
         liveBeatsStrength.value = p.getFloat("liveBeatsStrength", 0.5f)
         val storedBpmSource = p.getString("bpmSourceMode", "auto") ?: "auto"
         bpmSourceMode.value = if (storedBpmSource == "audio" || storedBpmSource == "online" || storedBpmSource == "auto") storedBpmSource else "auto"
+        lyricsProvider.value = LyricsProvider.fromKey(p.getString("lyricsProvider", null)).key
         enableDebugMode.value = p.getBoolean("enableDebugMode", false)
         enableGraphicsOverride.value = p.getBoolean("enableGraphicsOverride", true)
         enableFluidOverride.value = p.getBoolean("enableFluidOverride", true)
@@ -288,6 +292,7 @@ class UniversalViewModel : ViewModel() {
             putBoolean("enableLiveBeats", DiffuseUtils.getValueOrDefault(enableLiveBeats, false))
             putFloat("liveBeatsStrength", DiffuseUtils.getValueOrDefault(liveBeatsStrength, 0.5f))
             putString("bpmSourceMode", DiffuseUtils.getValueOrDefault(bpmSourceMode, "auto"))
+            putString("lyricsProvider", DiffuseUtils.getValueOrDefault(lyricsProvider, LyricsProvider.DEFAULT.key))
             putBoolean("enableDebugMode", DiffuseUtils.getValueOrDefault(enableDebugMode, false))
             putBoolean("enableGraphicsOverride", DiffuseUtils.getValueOrDefault(enableGraphicsOverride, true))
             putBoolean("enableFluidOverride", DiffuseUtils.getValueOrDefault(enableFluidOverride, true))
@@ -368,5 +373,19 @@ class UniversalViewModel : ViewModel() {
             R.id.bpm_source_online -> "online"
             else -> "auto"
         }
+    }
+
+    fun getLyricsProviderRadioId(): Int = when (LyricsProvider.fromKey(lyricsProvider.value)) {
+        LyricsProvider.NETEASE -> R.id.lyrics_provider_netease
+        LyricsProvider.QQMUSIC -> R.id.lyrics_provider_qqmusic
+        LyricsProvider.LRCLIB -> R.id.lyrics_provider_lrclib
+    }
+
+    fun setLyricsProviderFromRadioId(id: Int) {
+        lyricsProvider.value = when (id) {
+            R.id.lyrics_provider_netease -> LyricsProvider.NETEASE
+            R.id.lyrics_provider_qqmusic -> LyricsProvider.QQMUSIC
+            else -> LyricsProvider.LRCLIB
+        }.key
     }
 }

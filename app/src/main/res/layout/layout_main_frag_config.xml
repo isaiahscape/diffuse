@@ -475,6 +475,49 @@
             android:id="@+id/line_misc"
             layout="@layout/layout_line" />
 
+        <com.google.android.material.textview.MaterialTextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:text="@string/label_lyrics_source"
+            android:textAppearance="@style/TextAppearance.MaterialComponents.Overline"
+            android:textColor="@color/colorOnSurface" />
+
+        <RadioGroup
+            android:id="@+id/rg_lyrics_provider"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/lyrics_provider_lrclib"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="0dp"
+                android:paddingEnd="12dp"
+                android:text="LRCLIB"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+            <RadioButton
+                android:id="@+id/lyrics_provider_netease"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="0dp"
+                android:paddingEnd="12dp"
+                android:text="NetEase"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+
+            <RadioButton
+                android:id="@+id/lyrics_provider_qqmusic"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingStart="0dp"
+                android:paddingEnd="0dp"
+                android:text="QQ Music"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Overline" />
+        </RadioGroup>
+
         <com.google.android.material.checkbox.MaterialCheckBox
             android:id="@+id/cb_performance_mode"
             android:layout_width="wrap_content"

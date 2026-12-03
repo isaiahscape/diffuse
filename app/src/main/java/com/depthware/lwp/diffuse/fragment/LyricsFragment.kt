@@ -16,6 +16,7 @@ import com.depthware.lwp.diffuse.service.NotificationPeekService
 import com.depthware.lwp.diffuse.ui.lyrics.Lyrics
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsViewModel
+import com.depthware.lwp.diffuse.util.LyricsProvider
 import com.depthware.lwp.diffuse.util.LyricsRepository
 import com.depthware.lwp.diffuse.util.WindowInsetsHelper
 import com.depthware.lwp.diffuse.v2.R
@@ -83,18 +84,20 @@ class LyricsFragment : Fragment() {
             val artist = vm.playingText.value.orEmpty()
             val album = vm.playingSubText.value.orEmpty()
             val durationMs = vm.playingDurationMs.value ?: 0L
+            val provider = LyricsProvider.fromKey(vm.lyricsProvider.value)
 
             binding.txtLyricsTitle.text = title.ifEmpty { getString(R.string.label_no_current_playing) }
             binding.txtLyricsArtist.text = artist
             binding.txtLyricsArtist.visibility = if (artist.isEmpty()) View.GONE else View.VISIBLE
 
-            val trackKey = "$artist|$title|$album"
+            val trackKey = "${provider.key}|$artist|$title|$album"
             if (trackKey != activeTrackKey) {
                 activeTrackKey = trackKey
-                loadLyricsForTrack(title, artist, album, durationMs, trackKey)
+                loadLyricsForTrack(title, artist, album, durationMs, provider, trackKey)
             }
         }
 
+        vm.lyricsProvider.observe(viewLifecycleOwner) { updateTrackHeaderAndFetch() }
         vm.playingTitle.observe(viewLifecycleOwner) { updateTrackHeaderAndFetch() }
         vm.playingText.observe(viewLifecycleOwner) { updateTrackHeaderAndFetch() }
         vm.playingSubText.observe(viewLifecycleOwner) { updateTrackHeaderAndFetch() }
@@ -137,6 +140,7 @@ class LyricsFragment : Fragment() {
         artist: String,
         album: String,
         durationMs: Long,
+        provider: LyricsProvider,
         trackKey: String
     ) {
         fetchJob?.cancel()
@@ -156,7 +160,7 @@ class LyricsFragment : Fragment() {
 
         fetchJob = viewLifecycleOwner.lifecycleScope.launch {
             val lookup = withContext(Dispatchers.IO) {
-                LyricsRepository.fetchLyrics(title, artist, album, durationMs)
+                LyricsRepository.fetchLyrics(title, artist, album, durationMs, provider)
             }
             if (!isActive || activeTrackKey != trackKey || _binding == null) return@launch
 

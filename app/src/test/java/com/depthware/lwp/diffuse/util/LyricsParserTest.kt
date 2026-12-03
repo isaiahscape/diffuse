@@ -123,4 +123,44 @@ class LyricsParserTest {
         assertEquals(4_000L, result.lyrics[1].timestamp)
         assertEquals("Second line", result.lyrics[1].text)
     }
+
+    @Test
+    fun parsesNeteaseYrcWordTimingAndSkipsMetadata() {
+        val raw = listOf(
+            "{\"t\":0,\"c\":[{\"tx\":\"作词: \"},{\"tx\":\"Someone\"}]}",
+            "[27360,1290](27360,240,0)I've (27600,90,0)been (27690,360,0)tryna (28050,600,0)call",
+            "[32820,2000](32820,540,0)Maybe (33360,400,0)(oh (33760,500,0)yeah)"
+        ).joinToString("
+")
+
+        val result = LyricsParser.parseNeteaseYrc(raw)
+        assertEquals(2, result.lyrics.size)
+
+        val first = result.lyrics[0]
+        assertEquals(27_360L, first.timestamp)
+        assertEquals("I've been tryna call", first.text)
+        assertEquals(4, first.words.size)
+        assertEquals(27_690L, first.words[2].startTimeMs)
+        assertEquals("tryna", first.text.substring(first.words[2].startOffset, first.words[2].endOffset))
+        assertEquals(28_650L, first.endTimestamp)
+
+        val second = result.lyrics[1]
+        assertEquals("Maybe", second.text)
+        assertEquals("Oh yeah", second.background)
+        assertEquals(2, second.backgroundWords.size)
+    }
+
+    @Test
+    fun cleanLyricsDropsCreditAndHeaderLines() {
+        val raw = """
+            [00:00.00]Blinding Lights - The Weeknd
+            [00:01.75]Lyrics by：Max Martin
+            [00:02.00]作曲 : Someone
+            [00:14.07]Yeah
+            [00:27.67]I've been tryna call
+        """.trimIndent()
+
+        val cleaned = LyricsRepository.cleanLyrics(LyricsParser.parseLrc(raw), "Blinding Lights")
+        assertEquals(listOf("Yeah", "I've been tryna call"), cleaned.lyrics.map { it.text })
+    }
 }
