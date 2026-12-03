@@ -25,6 +25,7 @@ import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.manager.GdxPlayerManager
 import com.depthware.lwp.diffuse.manager.ToastManager
 import com.depthware.lwp.diffuse.manager.ViewModelManager
+import com.depthware.lwp.diffuse.manager.WallpaperLyricsManager
 import com.depthware.lwp.diffuse.service.NotificationPeekService
 import com.depthware.lwp.diffuse.share.AlbumShareTask
 import com.depthware.lwp.diffuse.util.DiffuseUtils
@@ -534,6 +535,10 @@ class MainFragment : Fragment() {
         }
         card.cbWallpaperLyrics.setOnCheckedChangeListener { _, isChecked ->
             if (vm.wallpaperLyricsEnabled.value != isChecked) vm.wallpaperLyricsEnabled.value = isChecked
+        }
+        WallpaperLyricsManager.status.observe(viewLifecycleOwner) { text ->
+            card.txtWallpaperLyricsStatus.text = text
+            card.txtWallpaperLyricsStatus.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
 
         bindSnappedSlider(card.sliderWallpaperLyricsSize, vm.wallpaperLyricsSize, 1f)

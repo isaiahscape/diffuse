@@ -2,11 +2,14 @@ package com.depthware.lwp.diffuse.manager
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.lifecycle.MutableLiveData
+import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.engine.WallpaperLyricsStyle
 import com.depthware.lwp.diffuse.ui.lyrics.LyricsLine
 import com.depthware.lwp.diffuse.util.DiffuseUtils
 import com.depthware.lwp.diffuse.util.LyricsProvider
 import com.depthware.lwp.diffuse.util.LyricsRepository
+import com.depthware.lwp.diffuse.v2.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +33,9 @@ object WallpaperLyricsManager {
     private var lines: List<LyricsLine> = emptyList()
     private var style = WallpaperLyricsStyle()
     private var paletteColor = Color.WHITE
+
+    /** What the wallpaper is showing for the current track, for the settings card. */
+    val status = MutableLiveData("")
 
     fun init() {
         val vm = ViewModelManager.viewModel
@@ -152,8 +158,16 @@ object WallpaperLyricsManager {
 
         fetchJob?.cancel()
         publishLines(emptyList())
-        if (!style.enabled || title.isBlank()) return
+        if (!style.enabled) {
+            setStatus("")
+            return
+        }
+        if (title.isBlank()) {
+            setStatus(string(R.string.status_wallpaper_lyrics_no_song))
+            return
+        }
 
+        setStatus(string(R.string.status_wallpaper_lyrics_loading))
         fetchJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
@@ -164,12 +178,31 @@ object WallpaperLyricsManager {
                 }
             }
             if (activeTrackKey != key) return@launch
-            // Unsynced lyrics can't follow playback, so the wallpaper only shows synced ones.
-            if (result != null && result.isSynced) {
-                publishLines(result.lyrics.lyrics)
+            val found = result?.lyrics?.lyrics.orEmpty()
+            val source = result?.provider?.displayName.orEmpty()
+            when {
+                found.isEmpty() -> setStatus(string(R.string.status_wallpaper_lyrics_none))
+                // Unsynced lyrics can't follow playback, so the wallpaper only shows synced ones.
+                result?.isSynced != true -> setStatus(string(R.string.status_wallpaper_lyrics_unsynced, source))
+                else -> {
+                    publishLines(found)
+                    val res = if (result?.hasWordTiming == true) {
+                        R.string.status_wallpaper_lyrics_word_synced
+                    } else {
+                        R.string.status_wallpaper_lyrics_synced
+                    }
+                    setStatus(string(res, found.size, source))
+                }
             }
         }
     }
+
+    private fun setStatus(text: String) {
+        if (status.value != text) status.value = text
+    }
+
+    private fun string(id: Int, vararg args: Any): String =
+        DiffuseApplication.appContext().getString(id, *args)
 
     private fun publishLines(newLines: List<LyricsLine>) {
         lines = newLines

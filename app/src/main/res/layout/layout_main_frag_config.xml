@@ -536,6 +536,15 @@
             android:paddingStart="32dp"
             android:paddingEnd="0dp">
 
+            <com.google.android.material.textview.MaterialTextView
+                android:id="@+id/txt_wallpaper_lyrics_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="2dp"
+                android:fontFamily="@font/product_sans_bold"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Caption"
+                android:textColor="@color/colorOnSurface" />
+
             <androidx.appcompat.widget.LinearLayoutCompat
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

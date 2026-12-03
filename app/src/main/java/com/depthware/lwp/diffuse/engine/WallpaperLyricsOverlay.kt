@@ -87,6 +87,18 @@ internal class WallpaperLyricsOverlay {
     private var anchorIndex = -1
     private var scrollOffset = 0f
     private var visibility = 0f
+    private var lastError: String? = null
+
+    /** One-line state dump for the debug profiler overlay. */
+    fun debugSummary(): String {
+        val position = currentPositionMs()
+        val active = lines.indexOfLast { it.timestamp <= position }
+        val words = lines.count { it.words.isNotEmpty() }
+        return "Lyrics: ${if (style.enabled) "on" else "off"} lines=${lines.size} wordLines=$words " +
+            "pos=$position active=$active playing=$playing tex=${textures.size} " +
+            "vis=${"%.2f".format(java.util.Locale.US, visibility)}" +
+            (lastError?.let { "\nLyrics error: $it" } ?: "")
+    }
 
     fun setLyrics(newLines: List<LyricsLine>) {
         lines = newLines
@@ -331,7 +343,9 @@ internal class WallpaperLyricsOverlay {
         val line = lines.getOrNull(index) ?: return null
         val created = try {
             createLineTexture(line, textPx, maxWidth)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastError = "${e.javaClass.simpleName}: ${e.message}"
+            Gdx.app?.error("WallpaperLyrics", "Could not render line $index", e)
             null
         } ?: return null
         textures[index] = created

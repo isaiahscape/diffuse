@@ -106,6 +106,12 @@
     <string name="button_wallpaper_lyrics_shadow">Text Shadow</string>
     <string name="button_wallpaper_lyrics_bold">Bold Text</string>
     <string name="button_wallpaper_lyrics_hide_paused">Hide When Paused</string>
+    <string name="status_wallpaper_lyrics_no_song">Waiting for a song to play</string>
+    <string name="status_wallpaper_lyrics_loading">Looking up lyrics…</string>
+    <string name="status_wallpaper_lyrics_none">No lyrics found for this song</string>
+    <string name="status_wallpaper_lyrics_unsynced">Only unsynced lyrics on %1$s, so nothing is shown</string>
+    <string name="status_wallpaper_lyrics_synced">Showing %1$d synced lines from %2$s</string>
+    <string name="status_wallpaper_lyrics_word_synced">Showing %1$d word-by-word lines from %2$s</string>
     <string name="label_libraries">libraries</string>
     <string name="label_libraries_list">- LibGDX from BadLogicGames\n- Kawase Blur from Intel\n- Domain Wrapping from Inigo Quilez</string>
     <string name="label_mic_audio">Mic Audio</string>

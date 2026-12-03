@@ -457,7 +457,7 @@ class DiffusePlayer(private val callback: PlayerCallback? = null) : ApplicationA
                     String.format(Locale.US, "%6.3fms [%4.2f%%]", blurCounter.time.average * 1000.0f, blurCounter.load.average * 100.0f),
                     String.format(Locale.US, "%6.3fms [%4.2f%%]", noiseCounter.time.average * 1000.0f, noiseCounter.load.average * 100.0f),
                     String.format(Locale.US, "%6.3fms [%4.2f%%]", textCounter.time.average * 1000.0f, textCounter.load.average * 100.0f)
-                )
+                ) + "\n" + lyricsOverlay.debugSummary()
                 val font = debugFont
                 if (font != null) {
                     val lineCount = debugText.split("\r\n|\r|\n".toRegex()).size + 1
