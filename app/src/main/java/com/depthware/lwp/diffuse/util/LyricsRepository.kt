@@ -18,10 +18,10 @@ data class LyricsLookupResult(
     val provider: LyricsProvider? = null
 )
 
-enum class LyricsProvider(val key: String) {
-    LRCLIB("lrclib"),
-    NETEASE("netease"),
-    QQMUSIC("qqmusic");
+enum class LyricsProvider(val key: String, val displayName: String) {
+    LRCLIB("lrclib", "LRCLIB"),
+    NETEASE("netease", "NetEase"),
+    QQMUSIC("qqmusic", "QQ Music");
 
     companion object {
         val DEFAULT = LRCLIB
@@ -55,6 +55,9 @@ object LyricsRepository {
     private const val MAX_DURATION_DIFF_MS = 20_000L
     private const val MAX_CANDIDATES = 3
 
+    /** Sources that can return word-by-word timing (NetEase yrc). */
+    private val WORD_TIMED_PROVIDERS = listOf(LyricsProvider.NETEASE)
+
     private const val MAX_CACHE_ENTRIES = 64
     private val cache: MutableMap<String, LyricsLookupResult> = Collections.synchronizedMap(
         object : LinkedHashMap<String, LyricsLookupResult>(MAX_CACHE_ENTRIES, 0.75f, true) {
@@ -66,9 +69,9 @@ object LyricsRepository {
     private val emptyResult = LyricsLookupResult(Lyrics.Empty, false, false)
 
     /**
-     * Looks up lyrics with [preferred] first. If it has no synced lyrics, the remaining
-     * providers are tried in order; the first synced result wins, otherwise the first
-     * plain-text result is returned.
+     * Looks up lyrics with [preferred] first. Word-by-word timing wins over everything: if
+     * the preferred source has none, providers that can supply it are tried next. Otherwise
+     * the first synced result in provider order wins, then the first plain-text one.
      */
     fun fetchLyrics(
         title: String,
@@ -85,24 +88,29 @@ object LyricsRepository {
         val key = "${preferred.key}|${normalizeKey(cleanArtist)}|${normalizeKey(cleanTitle)}"
         cache[key]?.let { return it }
 
-        val order = listOf(preferred) + LyricsProvider.entries.filter { it != preferred }
-        var fallbackPlain: LyricsLookupResult? = null
-        var chosen: LyricsLookupResult? = null
-        for (provider in order) {
+        val fetched = HashMap<LyricsProvider, LyricsLookupResult?>()
+        fun lookup(provider: LyricsProvider): LyricsLookupResult? {
+            if (fetched.containsKey(provider)) return fetched[provider]
             val result = try {
                 fetchFrom(provider, cleanTitle, cleanArtist, cleanAlbum, durationMs)
             } catch (_: Exception) {
                 null
-            } ?: continue
-            if (result.lyrics.lyrics.isEmpty()) continue
-            if (result.isSynced) {
-                chosen = result
-                break
-            }
-            if (fallbackPlain == null) fallbackPlain = result
+            }?.takeIf { it.lyrics.lyrics.isNotEmpty() }
+            fetched[provider] = result
+            return result
         }
 
-        val final = chosen ?: fallbackPlain ?: emptyResult
+        val order = listOf(preferred) + LyricsProvider.entries.filter { it != preferred }
+        val first = lookup(preferred)
+        val final = if (first?.hasWordTiming == true) {
+            first
+        } else {
+            WORD_TIMED_PROVIDERS.filter { it != preferred }
+                .firstNotNullOfOrNull { p -> lookup(p)?.takeIf { it.hasWordTiming } }
+                ?: order.firstNotNullOfOrNull { p -> lookup(p)?.takeIf { it.isSynced } }
+                ?: order.firstNotNullOfOrNull { p -> lookup(p) }
+                ?: emptyResult
+        }
         if (final.lyrics.lyrics.isNotEmpty()) {
             cache[key] = final
         }
