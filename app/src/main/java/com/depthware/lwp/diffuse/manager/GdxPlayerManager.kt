@@ -1,14 +1,12 @@
 package com.depthware.lwp.diffuse.manager
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.opengl.GLES20
-import android.opengl.GLUtils
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import com.badlogic.gdx.Gdx
-import com.badlogic.gdx.graphics.Pixmap
-import com.badlogic.gdx.graphics.Texture
 import com.depthware.lwp.diffuse.application.DiffuseApplication
 import com.depthware.lwp.diffuse.engine.DiffusePlayer
+import com.depthware.lwp.diffuse.engine.PlayerArtwork
 import com.depthware.lwp.diffuse.util.DiffuseUtils
 import com.depthware.lwp.diffuse.v2.R
 
@@ -19,6 +17,9 @@ object GdxPlayerManager {
     }
 
     private var currentPlayer: DiffusePlayer? = null
+    @Volatile private var latestBeat = 0.0f to 0.0f
+    private val beat = MutableLiveData(latestBeat)
+    internal val beatForWallpaperOutput: LiveData<Pair<Float, Float>> = beat
 
     fun getPlayer(): DiffusePlayer {
         if (currentPlayer == null) {
@@ -90,6 +91,12 @@ object GdxPlayerManager {
     }
 
     fun setAudio(bands: DoubleArray, bpm: Float = 0.0f, confidence: Float = 0.0f) {
+        val last = latestBeat
+        if (last.first != bpm || last.second != confidence) {
+            val updated = bpm to confidence
+            latestBeat = updated
+            beat.postValue(updated)
+        }
         val player = currentPlayer ?: return
         val app = Gdx.app ?: return
         app.postRunnable { player.setAudio(bands, bpm, confidence) }
@@ -151,31 +158,10 @@ object GdxPlayerManager {
     }
 
     fun setPlayerTexture(bitmap: Bitmap?) {
-        val validBitmap = bitmap?.takeIf { !it.isRecycled }
-        DiffuseUtils.logDebug("setPlayerTexture album not null = ${validBitmap != null}")
-        val scaledBitmap = if (validBitmap == null) {
-            DiffuseUtils.logDebug("set default album")
-            BitmapFactory.decodeResource(
-                DiffuseApplication.appContext().resources,
-                R.mipmap.album_monochrome
-            )
-        } else {
-            DiffuseUtils.logDebug("set scaled album")
-            val size = DiffusePlayer.ALBUM_FBO_SIZE
-            Bitmap.createScaledBitmap(validBitmap, size, size, false)
-        }
         val player = currentPlayer ?: return
         val app = Gdx.app ?: return
-        app.postRunnable {
-            val pixmap = Pixmap(scaledBitmap.width, scaledBitmap.height, Pixmap.Format.RGB888)
-            val texture = Texture(pixmap, true)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureObjectHandle)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, scaledBitmap, 0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            player.setAlbumToBlur(texture)
-            texture.dispose()
-            pixmap.dispose()
-        }
+        val scaledBitmap = PlayerArtwork.prepare(DiffuseApplication.appContext(), bitmap)
+        app.postRunnable { PlayerArtwork.upload(player, scaledBitmap) }
     }
 
     fun setPostProcessingMode(mode: String) {

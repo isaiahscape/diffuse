@@ -8,4 +8,4 @@
     android:contextUri="@string/app_wallpaper_context_uri"
     android:contextDescription="@string/app_wallpaper_context_description"
     android:showMetadataInPreview="true"
-    android:settingsSliceUri="content://com.depthware.lwp.diffuse.provider/settings"/>
+    android:settingsSliceUri="@string/wallpaper_settings_slice_uri"/>

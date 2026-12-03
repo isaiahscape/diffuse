@@ -69,18 +69,36 @@ val gdxNativeConfigurations: Map<String, Configuration> = gdxAbis.associateWith 
     configurations.create("gdxNatives${abi.replace("-", "").replaceFirstChar(Char::uppercase)}")
 }
 
+// A local build can be installed beside the Play Store app and its data.
+val flickCompanion = providers.gradleProperty("flickCompanion").orNull == "true"
+val sliceAuthority = if (flickCompanion) {
+    "com.depthware.lwp.diffuse.v2.flick.provider"
+} else {
+    "com.depthware.lwp.diffuse.provider"
+}
+if (flickCompanion) {
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/flick-companion"))
+}
+
 android {
     namespace = "com.depthware.lwp.diffuse.v2"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.depthware.lwp.diffuse.v2"
+        applicationId = if (flickCompanion) {
+            "com.depthware.lwp.diffuse.v2.flick"
+        } else {
+            "com.depthware.lwp.diffuse.v2"
+        }
         minSdk = 24
         targetSdk = 35
         versionCode = 3434
         versionName = "1.3.0.0 (3434)-PUB"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["sliceAuthority"] = sliceAuthority
+        resValue("string", "file_provider_authority", "$sliceAuthority.file")
+        resValue("string", "wallpaper_settings_slice_uri", "content://$sliceAuthority/settings")
 
         ndk {
             abiFilters += gdxAbis
@@ -90,6 +108,7 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+        resValues = true
     }
 
     val keystorePropsText = providers
