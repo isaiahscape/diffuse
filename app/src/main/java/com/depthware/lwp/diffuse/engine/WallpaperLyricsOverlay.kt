@@ -273,6 +273,35 @@ internal class WallpaperLyricsOverlay {
         lines = sorted
     }
 
+    /** True when [background] is its own phrase, not an echo or ad-lib of the line. */
+    private fun isResponse(main: String, background: String): Boolean {
+        val mainWords = wordsOf(main).toHashSet()
+        var content = 0
+        var echoed = 0
+        for (w in wordsOf(background)) {
+            if (w in VOCALIZATIONS) continue
+            content++
+            if (w in mainWords) echoed++
+        }
+        return content > 0 && echoed * 2 < content
+    }
+
+    private fun wordsOf(text: String): List<String> {
+        val out = mutableListOf<String>()
+        val sb = StringBuilder()
+        for (ch in text.lowercase() + " ") {
+            if (ch.isLetterOrDigit() || ch == '\'' || ch == '’') {
+                sb.append(if (ch == '’') '\'' else ch)
+                continue
+            }
+            if (sb.isNotEmpty()) {
+                out += sb.toString()
+                sb.setLength(0)
+            }
+        }
+        return out
+    }
+
     /** True when lines sit on two sides of the column (a duet or split-off responses). */
     private val isDuet: Boolean
         get() = agentSide.isNotEmpty() || responseLines.isNotEmpty()
@@ -1165,6 +1194,12 @@ internal class WallpaperLyricsOverlay {
         const val SIDE_COLUMN_FRACTION = 0.5f
         /** Unsung part of the active line. */
         const val SUNG_DIM_ALPHA = 0.5f
+
+        /** Filler sounds that don't make a "(…)" part a phrase of its own. */
+        val VOCALIZATIONS = hashSetOf(
+            "oh", "ohh", "ooh", "oooh", "ah", "ahh", "aah", "uh", "uhh", "mm", "mmm", "hmm", "la", "na", "da",
+            "yeah", "yeh", "yea", "ya", "woah", "whoa", "woo", "ooo", "hey", "ay", "ayy", "eh", "ha", "huh", "no"
+        )
 
         const val NO_DOTS = Int.MIN_VALUE
         const val INTRO_DOTS_MIN_MS = 3_000L
