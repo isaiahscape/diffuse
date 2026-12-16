@@ -37,6 +37,13 @@ internal object FlickWallpaperProtocol {
     const val ARTWORK = "artwork"
     const val ARTWORK_CHANGED = "artworkChanged"
     const val MAX_DIMENSION = 1080
+
+    /** The music players this output is for; anyone else is not answered. */
+    val CLIENTS = setOf(
+        "com.mossapps.flick",
+        "app.shift.player",
+        "app.shift.player.preview"
+    )
 }
 
 class FlickWallpaperService : Service() {
@@ -59,7 +66,7 @@ class FlickWallpaperService : Service() {
 
     private fun handleMessage(message: Message): Boolean {
         val packages = packageManager.getPackagesForUid(message.sendingUid)
-        if (packages?.contains("com.mossapps.flick") != true) return true
+        if (packages?.any { it in FlickWallpaperProtocol.CLIENTS } != true) return true
         val client = message.replyTo ?: return true
         when (message.what) {
             FlickWallpaperProtocol.START -> start(client, message)
