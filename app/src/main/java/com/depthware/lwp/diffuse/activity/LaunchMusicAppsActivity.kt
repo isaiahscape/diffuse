@@ -49,7 +49,9 @@ class LaunchMusicAppsActivity : AppCompatActivity() {
         "com.jio.media.jiobeats",
         "com.gaana",
         "com.cidercollective.cider",
-        "com.mossapps.flick"
+        "com.mossapps.flick",
+        "app.shift.player",
+        "app.shift.player.preview"
     )
 
     private val excludedPackages = setOf("com.sec.android.app.music")
