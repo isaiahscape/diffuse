@@ -92,8 +92,8 @@ android {
         }
         minSdk = 24
         targetSdk = 35
-        versionCode = 3436
-        versionName = "1.4.1.0 (3436)-PUB"
+        versionCode = 3437
+        versionName = "1.4.2.0 (3437)-PUB"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["sliceAuthority"] = sliceAuthority
